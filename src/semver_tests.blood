@@ -1,0 +1,37 @@
+namespace lode
+
+test "canonical prerelease ordering and numeric identifiers use component semantics" {
+    let labels = ["1.0.0-alpha","1.0.0-alpha.1","1.0.0-alpha.beta","1.0.0-beta","1.0.0-beta.2","1.0.0-beta.11","1.0.0-rc.1","1.0.0"]
+    for i in 0..labels.len() {
+        for j in 0..labels.len() {
+            assert precedes(semantic(labels[i])?,semantic(labels[j])?) == (i < j)
+        }
+    }
+}
+
+test "semver ordering handles components wider than machine integers" {
+    let a = semantic("1.0.999999999999999999999999999999999999999999")?
+    let b = semantic("1.0.1000000000000000000000000000000000000000000")?
+    assert precedes(a,b) && !precedes(b,a)
+    assert !precedes(semantic("v2.4.0+build.9")?,semantic("2.4.0+build.10")?)
+}
+
+test "version movements distinguish promotions, release trains and rollbacks" {
+    assert movement("v1.4.0","2.0.0") == "major"
+    assert movement("0.3.9","v0.4.0") == "minor"
+    assert movement("1.0.1","1.0.2") == "patch"
+    assert movement("1.0.1-rc.3","1.0.1") == "stable"
+    assert movement("1.0.1","1.1.0-beta") == "prerelease"
+    assert movement("1.0.1","1.0.1-alpha") == "downgrade"
+    assert movement("1.0.1+one","1.0.1+two") == "metadata"
+    assert movement("1.0.1","v1.0.1") == "same"
+    assert movement("summer","1.0.0") == "unknown"
+}
+
+test "invalid numeric components and empty metadata are not release versions" {
+    for name in ["","V1.0.0","01.0.0","v1","0.1","1.2.3.4","1.0.1-01","1.0.1-","1.2.3+","1.2.3+a..b","1.0.0+A+B","1.2.3 rc","1.2.3-水"] {
+        let rejected = try { semantic(name)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    assert semantic("v0.0.0-x.0.z-12+001")?.build == "001"
+}

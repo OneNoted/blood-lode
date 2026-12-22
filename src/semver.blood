@@ -1,0 +1,85 @@
+namespace lode
+
+struct VersionName {
+    core: Vec<str>,
+    pre: Vec<str> = [],
+    build: str = "",
+}
+
+fn digits(text: str) -> bool {
+    if text == "" { return false }
+    for i in 0..text.len() {
+        if text.byte(i) < '0' || text.byte(i) > '9' { return false }
+    }
+    true
+}
+
+fn valid_components(parts: Vec<str>, numeric: bool, leading: bool) -> bool {
+    if parts.len() == 0 { return false }
+    for value in parts {
+        if value == "" { return false }
+        let number = digits(value)
+        if numeric && !number { return false }
+        if number && !leading && value.starts_with("0") && value.len() > 1 { return false }
+        for i in 0..value.len() {
+            let c = value.byte(i)
+            if !letter(c) && !(c >= '0' && c <= '9') && c != '-' { return false }
+            if c == '_' { return false }
+        }
+    }
+    true
+}
+
+fn semantic(raw: str) -> VersionName fails { Invalid } {
+    let value = if raw.starts_with("v") { raw[1..raw.len()] } else { raw }
+    let build = ""
+    if value.contains("+") {
+        let suffix = value.split_once("+") ?? fail Invalid { why: "invalid build identifier" }
+        value = suffix.before
+        build = suffix.after
+        if !valid_components(build.split("."),false,true) { fail Invalid { why: "invalid build identifier" } }
+    }
+    let pre: Vec<str> = []
+    if value.contains("-") {
+        let suffix = value.split_once("-") ?? fail Invalid { why: "invalid prerelease" }
+        value = suffix.before
+        pre = suffix.after.split(".")
+        if !valid_components(pre,false,false) { fail Invalid { why: "invalid prerelease" } }
+    }
+    let core = value.split(".")
+    if core.len() != 3 || !valid_components(core,true,false) { fail Invalid { why: "expected three version numbers" } }
+    VersionName { core: core, pre: pre, build: build }
+}
+
+fn lower_component(a: str, b: str) -> bool {
+    let left = digits(a)
+    let right = digits(b)
+    if left != right { return left }
+    if left && a.len() != b.len() { return a.len() < b.len() }
+    a < b
+}
+
+fn precedes(a: VersionName, b: VersionName) -> bool {
+    for i in 0..3 {
+        if a.core[i] != b.core[i] { return lower_component(a.core[i],b.core[i]) }
+    }
+    if a.pre.len() == 0 || b.pre.len() == 0 { return a.pre.len() > 0 }
+    for i in 0..a.pre.len() {
+        if i >= b.pre.len() { return false }
+        if a.pre[i] != b.pre[i] { return lower_component(a.pre[i],b.pre[i]) }
+    }
+    a.pre.len() < b.pre.len()
+}
+
+fn movement(old: str, new: str) -> str {
+    let a = semantic(old) ?? return "unknown"
+    let b = semantic(new) ?? return "unknown"
+    if precedes(b,a) { return "downgrade" }
+    if !precedes(a,b) { return if a.build != b.build { "metadata" } else { "same" } }
+    if b.pre.len() > 0 { return "prerelease" }
+    let names = ["major","minor","patch"]
+    for i in 0..3 {
+        if a.core[i] != b.core[i] { return names[i] }
+    }
+    "stable"
+}
