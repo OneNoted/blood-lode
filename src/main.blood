@@ -19,6 +19,14 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "symbol-diff" {
+        let right = std.sys.Env.arg(3) ?? ""
+        let scope = std.sys.Env.arg(4) ?? ""
+        if path == "" || mode == "" || right == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode symbol-diff REPO OLD NEW [PATH]" } }
+        let rows = symbol_diff(open_repo(path)?,mode,right,scope)?
+        std.sys.Stdio.write_out(rows.view_of())?
+        return
+    }
     if command == "symbols" {
         let scope = std.sys.Env.arg(3) ?? ""
         if path == "" || mode == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode symbols REPO REV [PATH]" } }

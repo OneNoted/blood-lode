@@ -12,6 +12,7 @@ fn usage() -> str {
     text.push_str("\nFiles\n")
     text.push_str("  lode tree REPO [REV] [-r|-z|-rz]\n")
     text.push_str("  lode symbols REPO REV [PATH]\n")
+    text.push_str("  lode symbol-diff REPO OLD NEW [PATH]\n")
     text.push_str("  lode changes REPO OLD NEW [--raw] [-z] [--no-renames|--similar]\n")
     text.push_str("  lode diff REPO OLD NEW [--similar] [PATH]\n")
     text.push_str("  lode stats REPO OLD NEW [--similar] [PATH]\n")
