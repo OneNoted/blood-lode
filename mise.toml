@@ -49,3 +49,6 @@ run = "python3 tools/verify_explorer.py"
 
 [tasks."test-scale"]
 run = "python3 tools/scale.py"
+
+[tasks."test-history"]
+run = "python3 tools/verify_history.py"
