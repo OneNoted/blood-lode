@@ -1,0 +1,74 @@
+namespace lode
+
+struct PackageInfo {
+    status: str = "absent",
+    name: str = "",
+    version: str = "",
+    dependencies: Vec<str> = [],
+}
+
+fn package_label(text: str) -> str {
+    if text.len() > 128 { return "" }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if !word_byte(c) && c != '.' && c != '-' && c != '+' { return "" }
+    }
+    text
+}
+
+fn literal_field(tokens: Vec<Lexeme>, at: u64) -> str {
+    let text = token_at(tokens,at)
+    if text.len() < 3 || text.byte(0) != 34 || text.byte(text.len()-1) != 34 { return "" }
+    package_label(text[1..text.len()-1])
+}
+
+fn package_fields(tokens: Vec<Lexeme>, start: u64, stop: u64) -> Map<str,u64> fails { Invalid } {
+    let fields: Map<str,u64> = Map.new()
+    let pos = start
+    while pos < stop {
+        let field = tokens[pos].text
+        if token_at(tokens,pos+1) == ":" {
+            if fields.contains(field) { fail Invalid { why: "duplicate package field" } }
+            fields.insert(field,pos+2)
+            pos += 2
+        } else { pos = after_group(tokens,pos)? }
+    }
+    fields
+}
+
+fn dependency_names(tokens: Vec<Lexeme>, at: u64) -> Vec<str> fails { Invalid } {
+    if token_at(tokens,at) != "[" { return [] }
+    let names: Map<str,bool> = Map.new()
+    let i = at+1
+    while i < tokens.len() && tokens[i].text != "]" {
+        if tokens[i].text == "Dep" && token_at(tokens,i+1) == "{" {
+            let stop = after_group(tokens,i+1)?
+            let fields = package_fields(tokens,i+2,stop-1)?
+            let name = literal_field(tokens,fields.get("name") ?? tokens.len())
+            if name != "" { names.insert(name,true) }
+            i = stop
+        } else { i = after_group(tokens,i)? }
+    }
+    let result = names.keys()
+    result.sort()
+    result
+}
+
+fn manifest(text: str) -> PackageInfo fails { Invalid } {
+    let tokens = blood_tokens(text)?
+    if token_at(tokens,0) != "Package" || token_at(tokens,1) != "{" { fail Invalid { why: "expected a package" } }
+    let stop = after_group(tokens,1)?
+    let fields = package_fields(tokens,2,stop-1)?
+    let name = literal_field(tokens,fields.get("name") ?? tokens.len())
+    if name == "" { fail Invalid { why: "missing package name" } }
+    let version = literal_field(tokens,fields.get("version") ?? tokens.len())
+    let deps = dependency_names(tokens,fields.get("deps") ?? tokens.len())?
+    PackageInfo { status: "found", name: name, version: version, dependencies: deps }
+}
+
+fn package_info(body: Preview) -> PackageInfo {
+    if body.status == "empty" { return PackageInfo {} }
+    if body.status != "text" { return PackageInfo { status: body.status } }
+    if body.redacted != 0 { return PackageInfo { status: "filtered" } }
+    manifest(body.text) ?? PackageInfo { status: "incomplete" }
+}

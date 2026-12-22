@@ -1,0 +1,38 @@
+namespace lode
+
+test "manifest extraction respects top-level fields and nested dependency names" {
+    let source = "Package {\n deps: [Dep { name: \"zip\" }, Dep { name: \"math\" }]\n version: \"0.2.0-rc.3\" name: \"gauge\"\n entry: \"gauge.main\"\n}"
+    let info = manifest(source)?
+    assert info.status == "found" && info.name == "gauge" && info.version == "0.2.0-rc.3"
+    assert info.dependencies.len() == 2 && info.dependencies[0] == "math" && info.dependencies[1] == "zip"
+}
+
+test "metadata cannot copy raw dependency locations or path-like labels" {
+    let source = "Package { name: \"river\", deps: [Dep { name: \"local\", path: \"../experiment\" }] }"
+    let info = manifest(source)?
+    assert info.name == "river" && info.version == "" && info.dependencies[0] == "local"
+    assert !std.json.encode(info).contains("experiment")
+    for value in ["user@example.invalid","../local","a b","a/b","x:y"] {
+        assert package_label(value) == ""
+    }
+}
+
+test "nested and repeated names cannot override a package identity" {
+    let info = manifest("Package { other: Meta { name: \"nested\" }, name: \"top\" }")?
+    assert info.name == "top"
+    for source in ["Package { name: \"a\", name: \"b\" }","Package { version: \"1\" }","NotPackage { name: \"x\" }","Package { name: variable }"] {
+        let bad = try { manifest(source)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
+
+test "package extraction distinguishes absent, incomplete and filtered manifests" {
+    let pool = new_pool()
+    let a = stored(mut pool,"a","Package { name: \"weather\" }")?
+    let b = stored(mut pool,"b","Package { name: \"weather\" }\nuser@example.invalid\n")?
+    let c = stored(mut pool,"c","Package {")?
+    assert package_info(pool.rows[0]).status == "absent"
+    assert package_info(pool.rows[a]).name == "weather"
+    assert package_info(pool.rows[b]).status == "filtered"
+    assert package_info(pool.rows[c]).status == "incomplete"
+}
