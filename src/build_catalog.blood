@@ -65,7 +65,9 @@ fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
     }
     result.activity = activity(result.releases,128)
     result.history = file_history(result.releases,pool.rows,repo.cuts)?
-    result.outlines = release_outlines(result.releases,pool.rows)
+    let guide = source_guide(result.releases,pool.rows)
+    result.outlines = guide.outlines
+    result.symbols = guide.reviews
     result.bodies = pool.rows
     result.redacted = pool.redacted
     result.omitted = pool.omitted

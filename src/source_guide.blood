@@ -1,0 +1,82 @@
+namespace lode
+
+struct Review {
+    events: Vec<SymbolEvent> = [],
+    skipped: u64 = 0,
+}
+
+struct SourceGuide {
+    outlines: Vec<Outline> = [],
+    reviews: Vec<Review> = [],
+}
+
+struct CodeIndex {
+    sources: Vec<Analysis> = [],
+    budget: ScanBudget = ScanBudget {},
+    remaining: u64 = 100000,
+}
+
+fn no_analysis(status: str) -> Analysis {
+    Analysis { outline: Outline { status: status } }
+}
+
+fn index_source(body: Preview, mut budget: ScanBudget) -> Analysis {
+    if body.status != "text" { return no_analysis(body.status) }
+    if body.redacted != 0 { return no_analysis("filtered") }
+    if body.bytes > budget.bytes || budget.symbols == 0 { return no_analysis("capacity") }
+    budget.bytes -= body.bytes
+    let result = try { analyze_blood(body.text)? } catch {
+        Invalid { .. } => return no_analysis("incomplete")
+    }
+    if result.forms.len() > budget.symbols { return no_analysis("capacity") }
+    budget.symbols -= result.forms.len()
+    result
+}
+
+fn ensure_analysis(mut index: CodeIndex, bodies: Vec<Preview>, id: u64) -> bool {
+    if index.sources[id].outline.status == "" {
+        let read = index_source(bodies[id],mut index.budget)
+        index.sources[id] = read
+    }
+    index.sources[id].outline.status == "indexed"
+}
+
+fn review_group(files: Vec<DiffView>, mut index: CodeIndex, bodies: Vec<Preview>) -> Review {
+    let result = Review {}
+    let old: Vec<Binding> = []
+    let new: Vec<Binding> = []
+    for i in 0..files.len() {
+        let f = files[i]
+        let before = f.prior_mode.starts_with("100") && file_language(f.prior) == "Blood"
+        let after = f.mode.starts_with("100") && f.lang == "Blood"
+        if !before && !after { continue }
+        if before && after && f.from == f.to && f.path == f.prior { continue }
+        if !f.traceable || (before && !ensure_analysis(mut index,bodies,f.from)) || (after && !ensure_analysis(mut index,bodies,f.to)) {
+            result.skipped += 1
+            continue
+        }
+        let count = index.sources[f.from].forms.len()+index.sources[f.to].forms.len()
+        if count > index.remaining { result.skipped += 1; continue }
+        index.remaining -= count
+        if before { bind_items(mut old,f.prior,i,index.sources[f.from]) }
+        if after { bind_items(mut new,f.path,i,index.sources[f.to]) }
+    }
+    result.events = symbol_events(old,new)
+    result
+}
+
+fn source_guide(groups: Vec<Edition>, bodies: Vec<Preview>) -> SourceGuide {
+    let result = SourceGuide {}
+    let index = CodeIndex {}
+    for body in bodies { index.sources.push(Analysis {}) }
+    for group in groups {
+        for file in group.files {
+            if file.lang != "Blood" || !file.mode.starts_with("100") || !file.traceable { continue }
+            let _ = ensure_analysis(mut index,bodies,file.source)
+        }
+        let review = review_group(group.changes.files,mut index,bodies)
+        result.reviews.push(review)
+    }
+    for source in index.sources { result.outlines.push(source.outline) }
+    result
+}

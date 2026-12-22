@@ -10,32 +10,6 @@ struct ScanBudget {
     symbols: u64 = 50000,
 }
 
-fn index_source(body: Preview, mut budget: ScanBudget) -> Outline {
-    if body.status != "text" { return Outline { status: body.status } }
-    if body.redacted != 0 { return Outline { status: "filtered" } }
-    if body.bytes > budget.bytes || budget.symbols == 0 { return Outline { status: "capacity" } }
-    budget.bytes -= body.bytes
-    let items = try { outline(body.text)? } catch {
-        Invalid { .. } => return Outline { status: "incomplete" }
-    }
-    if items.len() > budget.symbols { return Outline { status: "capacity" } }
-    budget.symbols -= items.len()
-    Outline { status: "indexed", items: items }
-}
-
-fn release_outlines(groups: Vec<Edition>, bodies: Vec<Preview>) -> Vec<Outline> {
-    let result: Vec<Outline> = []
-    let budget = ScanBudget {}
-    for body in bodies { result.push(Outline {}) }
-    for group in groups {
-        for file in group.files {
-            if file.lang != "Blood" || !file.mode.starts_with("100") || !file.traceable { continue }
-            if result[file.source].status == "" { result[file.source] = index_source(bodies[file.source],mut budget) }
-        }
-    }
-    result
-}
-
 fn write_symbols(mut rows: Vec<u8>, path: str, items: Vec<Definition>) {
     let name = display_path(path)
     for d in items {

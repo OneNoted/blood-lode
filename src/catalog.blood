@@ -34,6 +34,7 @@ struct Catalog {
     activity: Vec<Activity> = [],
     history: FileHistory = FileHistory {},
     outlines: Vec<Outline> = [],
+    symbols: Vec<Review> = [],
     bodies: Vec<Preview> = [],
 }
 
