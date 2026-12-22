@@ -28,3 +28,13 @@ fn changes_cli(path: str, left: str) needs { std.sys.Env, std.sys.Fs, std.sys.St
     let output = change_rows(items,repo.width,options.raw,options.nul)
     std.sys.Stdio.write_out(output.view_of())?
 }
+
+fn diff_cli(command: str, path: str, left: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let right = std.sys.Env.arg(3) ?? ""
+    let filter = std.sys.Env.arg(4) ?? ""
+    if path == "" || left == "" || right == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO OLD NEW [PATH]" } }
+    let repo = open_repo(path)?
+    let items = changed_files(repo,selected_tree(repo,left)?,selected_tree(repo,right)?)?
+    let output = format_diff(repo,exact_moves(items),filter,command == "stats")?
+    std.sys.Stdio.write_out(output.view_of())?
+}

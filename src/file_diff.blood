@@ -1,0 +1,66 @@
+namespace lode
+
+struct Contents { text: str = "", binary: bool = false }
+
+fn contents(raw: [u8]) -> Contents fails { Invalid } {
+    if std.bytes.find_byte(raw,0,raw.len(),0u8) != raw.len() { return Contents { binary: true } }
+    let text = std.text.from_utf8_slice(raw) ?? return Contents { binary: true }
+    if text.len() > 4194304 { fail Invalid { why: "text file exceeds 4 MiB" } }
+    let offset = 0u64
+    let lines = 0u64
+    while offset < text.len() {
+        lines += 1
+        if lines > 100000 { fail Invalid { why: "file exceeds 100000 lines" } }
+        offset = std.text.find_byte_in(text,offset,text.len(),10u8)+1
+    }
+    Contents { text: text }
+}
+
+fn file_contents(repo: Repository, item: Entry) -> Contents needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if item.id == "" { return Contents {} }
+    if item.mode == "160000" { return Contents { text: "Subproject commit ${item.id}\n" } }
+    let object = fetch(repo,item.id)?
+    if object.kind != "blob" { fail Invalid { why: "file refers to a non-blob" } }
+    contents(object.data.view_of())?
+}
+
+fn differences(repo: Repository, change: Change) -> TextDiff needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if change.before.id == change.after.id { return TextDiff {} }
+    let a = file_contents(repo,change.before)?
+    let b = file_contents(repo,change.after)?
+    if a.binary || b.binary { return TextDiff { binary: true } }
+    compare_text(a.text,b.text)
+}
+
+fn matches_path(change: Change, path: str) -> bool {
+    if path == "" { return true }
+    for name in [change.before.path,change.after.path] {
+        if name == path || name.starts_with("$path/") { return true }
+    }
+    false
+}
+
+fn write_stats(mut out: Vec<u8>, item: Change, diff: TextDiff) {
+    if diff.binary { out.push_str("-\t-\t") }
+    else { out.push_str("${diff.added}\t${diff.removed}\t") }
+    out.push_str("${item.code}\t")
+    if item.code.starts_with("R") { out.push_str("${display_path(item.before.path)}\t") }
+    report_name(mut out,changed_path(item),false)
+}
+
+fn format_diff(repo: Repository, changes: Vec<Change>, filter: str, stats: bool) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if filter != "" && !valid_path(filter) { fail Invalid { why: "expected a relative file or directory" } }
+    let out: Vec<u8> = []
+    for item in changes {
+        if !matches_path(item,filter) { continue }
+        if stats { write_stats(mut out,item,differences(repo,item)?) }
+        else {
+            for part in patch_parts(item) {
+                let diff = differences(repo,part)?
+                patch(mut out,part,diff,repo.width,3)
+            }
+        }
+        if out.len() > 67108864 { fail Invalid { why: "diff exceeds 64 MiB, choose a path" } }
+    }
+    out
+}

@@ -31,3 +31,26 @@ test "a replacement has independent old and new object modes" {
     assert split.len() == 2 && split[0].code == "D" && split[1].code == "A"
     assert split[0].after.id == "" && split[1].before.id == ""
 }
+
+test "files containing a zero byte or invalid UTF-8 are binary" {
+    let binary: Vec<u8> = [65,0,66]
+    let invalid: Vec<u8> = [65,255]
+    let plain = std.text.to_bytes("valid UTF-8 · ☂")
+    assert contents(binary.view_of())?.binary && contents(invalid.view_of())?.binary
+    assert !contents(plain.view_of())?.binary
+}
+
+test "path filtering matches directories and either side of a move" {
+    let item = exact_moves(by_path([blob("src/tool",branch_id())],[blob("bin/tool",branch_id())]))[0]
+    assert matches_path(item,"src") && matches_path(item,"bin/tool") && matches_path(item,"")
+    assert !matches_path(item,"src/t") && !matches_path(item,"b")
+}
+
+test "stats report zeros for a pure rename and dashes for a binary change" {
+    let item = exact_moves(by_path([blob("src/tool",branch_id())],[blob("bin/tool",branch_id())]))[0]
+    let v: Vec<u8> = []
+    write_stats(mut v,item,TextDiff {})
+    let added = by_path([],[blob("art",tag_id())])[0]
+    write_stats(mut v,added,TextDiff { binary: true })
+    assert (std.text.from_utf8_slice(v.view_of()) ?? "") == "0\t0\tR100\tsrc/tool\tbin/tool\n-\t-\tA\tart\n"
+}
