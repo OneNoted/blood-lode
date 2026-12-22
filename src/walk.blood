@@ -23,7 +23,7 @@ fn peel(repo: Repository, value: str) -> NamedObject needs { std.sys.Fs } fails 
 fn commit_at(repo: Repository, value: str) -> Commit needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let item = peel(repo,value)?
     if item.object.kind != "commit" { fail Invalid { why: "expected a commit" } }
-    parse_commit(item.id,object_text(item.object))?
+    boundary(parse_commit(item.id,object_text(item.object))?,repo.cuts)
 }
 
 fn log_row(item: Commit) -> str {

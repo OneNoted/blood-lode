@@ -21,3 +21,15 @@ test "two adjacent names sharing a prefix require more digits" {
     assert ambiguous
     assert packed_prefix(index,"abce","")? == "abce9999"
 }
+
+test "shallow commits hide all parents only in the walk view" {
+    let a = branch_id()
+    let b = tag_id()
+    let roots = shallow_roots("$a\n",40)?
+    let item = parse_commit(a,merge_record())?
+    let clipped = boundary(item,roots)
+    assert clipped.parents.len() == 0 && item.parents.len() == 2
+    assert boundary(item,shallow_roots("$b\n",40)?).parents.len() == 2
+    let bad = try { shallow_roots("not-an-id\n",40)?; false } catch { Invalid { .. } => true }
+    assert bad
+}

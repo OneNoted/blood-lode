@@ -1,0 +1,22 @@
+namespace lode
+
+fn shallow_roots(text: str, width: u64) -> Map<str,bool> fails { Invalid } {
+    let cuts: Map<str,bool> = Map.new()
+    for line in text.split("\n") {
+        if line == "" { continue }
+        cuts.insert(object_name(line,width)?,true)
+    }
+    cuts
+}
+
+fn read_shallow(dir: str, width: u64) -> Map<str,bool> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let path = "$dir/shallow"
+    let text = if std.sys.Fs.exists(path)? { text_file(path,8388608)? } else { "" }
+    shallow_roots(text,width)?
+}
+
+fn boundary(item: Commit, cuts: Map<str,bool>) -> Commit {
+    let view = item
+    if cuts.get(item.id) ?? false { view.parents = [] }
+    view
+}

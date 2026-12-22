@@ -4,6 +4,7 @@ struct Repository {
     dir: str,
     width: u64,
     packs: Vec<Pack>,
+    cuts: Map<str,bool>,
 }
 
 fn object_width(config: str) -> u64 fails { Invalid } {
@@ -57,7 +58,7 @@ fn open_repo(path: str) -> Repository needs { std.sys.Fs } fails { Invalid, std.
     }
     let config = if std.sys.Fs.exists("$dir/config")? { text_file("$dir/config",1048576)? } else { "" }
     let width = object_width(config)?
-    Repository { dir: dir, width: width, packs: find_packs(dir,width)? }
+    Repository { dir: dir, width: width, packs: find_packs(dir,width)?, cuts: read_shallow(dir,width)? }
 }
 
 fn locate_record(repo: Repository, id: str) -> PackRecord needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
