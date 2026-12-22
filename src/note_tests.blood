@@ -1,0 +1,30 @@
+namespace lode
+
+test "release selection honors heading depth and exact version components" {
+    let source = "# Project\n\n## [1.2.30] - later\nOther\n## [v1.2.3] - 2025-02-01\nReady for\nfield use.\n### Changes\n- Gauge\n- Clock\n## 1.2.2\nOld\n"
+    let page = note_blocks(source)
+    let selected = changelog_section(page,["1.2.3"])
+    assert selected.len() == 5 && selected[0].line == 5 && selected[0].level == 2
+    assert selected[1].text == "Ready for field use."
+    assert selected[3].kind == "bullet" && selected[4].text == "Clock"
+    assert changelog_section(page,["1.2"]).len() == 0
+}
+
+test "fences preserve indentation and hide headings" {
+    let source = "## Unreleased\r\n~~~blood\r\n    fn sample() {}\r\n## v1.0.0\r\n~~~\r\n> Try it\r\n\r\n## v1.0.0\r\n1. Install\r\n"
+    let page = note_blocks(source)
+    let current = changelog_section(page,["unreleased"])
+    assert current.len() == 3 && current[1].kind == "code" && current[1].line == 2
+    assert current[1].text == "    fn sample() {}\n## v1.0.0"
+    assert current[2].kind == "quote" && current[2].text == "Try it"
+    let previous = changelog_section(page,["1.0.0"])
+    assert previous[0].line == 8 && previous[1].kind == "ordered"
+}
+
+test "unknown markup and unfinished code remain visible as text" {
+    let source = "#Release\n<a>plain</a>\n\n# Release 2.0.0\n~~~\n## example"
+    let blocks = note_blocks(source)
+    assert blocks[0].kind == "paragraph" && blocks[0].text == "#Release <a>plain</a>"
+    let selected = changelog_section(blocks,["v2.0.0"])
+    assert selected.len() == 2 && selected[1].kind == "code" && selected[1].text == "## example"
+}
