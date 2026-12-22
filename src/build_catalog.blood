@@ -45,6 +45,7 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
         let tags = history.labels.get(record.id) ?? []
         release.commits.push(brief(record,tags,diff))
     }
+    release.diagram = release_diagram(release.commits)?
     release
 }
 

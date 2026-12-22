@@ -81,12 +81,12 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
         std.sys.Stdio.write_out(rows.view_of())?
         return
     }
-    if command == "log" || command == "walk" {
+    if command == "log" || command == "walk" || command == "graph" {
         if path == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO [REV [COUNT]]" } }
         let start = if mode == "" { "HEAD" } else { mode }
         let count = decimal(std.sys.Env.arg(3) ?? "30")?
         let repo = open_repo(path)?
-        let rows = if command == "walk" { walk(repo,start,count)? } else { history(repo,start,count)? }
+        let rows = if command == "graph" { graph_text(repo,start,count)? } else if command == "walk" { walk(repo,start,count)? } else { history(repo,start,count)? }
         std.sys.Stdio.write_out(rows.view_of())?
         return
     }

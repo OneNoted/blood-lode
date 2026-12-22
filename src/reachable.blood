@@ -56,7 +56,7 @@ fn filtered_rows(graph: Graph, limit: u64, sides: Vec<u64>, both: bool) -> Vec<u
     for i in graph.order {
         if count == limit { break }
         if sides.len() > 0 {
-            if sides[i] == 3 || sides[i] == 0 || (!both && sides[i] == 1) { continue }
+            if !inside_walk(sides,both,i) { continue }
             if both { bytes.push_str(if sides[i] == 1 { "<" } else { ">" }) }
         }
         count += 1
@@ -68,12 +68,27 @@ fn filtered_rows(graph: Graph, limit: u64, sides: Vec<u64>, both: bool) -> Vec<u
     bytes
 }
 
-fn walk(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+struct WalkWindow {
+    graph: Graph,
+    sides: Vec<u64> = [],
+    both: bool = false,
+}
+
+fn inside_walk(sides: Vec<u64>, both: bool, i: u64) -> bool {
+    sides.len() == 0 || sides[i] == 2 || (both && sides[i] == 1)
+}
+
+fn walk_window(repo: Repository, name: str) -> WalkWindow needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if name.contains("..") {
         let span = rev_range(name)?
         let pair = compare_revisions(repo,span.left,span.right)?
-        return filtered_rows(pair.graph,limit,pair.split.side,span.both)?
+        return WalkWindow { graph: pair.graph, sides: pair.split.side, both: span.both }
     }
-    let seeds = if name == "--all" { tips(repo)? } else { [start_commit(repo,name)?] }
-    walk_rows(reachable(repo,seeds)?,limit)?
+    let roots = if name == "--all" { tips(repo)? } else { [start_commit(repo,name)?] }
+    WalkWindow { graph: reachable(repo,roots)? }
+}
+
+fn walk(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let view = walk_window(repo,name)?
+    filtered_rows(view.graph,limit,view.sides,view.both)?
 }

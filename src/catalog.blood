@@ -18,6 +18,7 @@ struct Edition {
     files: Vec<FileView>,
     changes: ComparisonView,
     commits: Vec<Brief> = [],
+    diagram: Diagram = Diagram {},
     languages: Vec<Language> = [],
 }
 

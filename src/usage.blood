@@ -7,6 +7,7 @@ fn usage() -> str {
     text.push_str("  lode catalog REPO [REV [COUNT [TITLE]]]\n")
     text.push_str("  lode log REPO [REV [COUNT]]\n")
     text.push_str("  lode walk REPO [REV|--all [COUNT]]\n")
+    text.push_str("  lode graph REPO [REV|--all [COUNT]]\n")
     text.push_str("  lode bases REPO LEFT RIGHT\n")
     text.push_str("  lode count REPO LEFT RIGHT\n")
     text.push_str("\nFiles\n")

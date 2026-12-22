@@ -46,3 +46,37 @@ test "a lane map rejects backwards edges and duplicate rows" {
         assert rejected
     }
 }
+
+test "a fork opens a lane and the common parent joins it" {
+    let shape = draw_lanes(diamond_routes()?)?
+    assert connector(shape.rows[0],shape.width) == ""
+    assert connector(shape.rows[1],shape.width) == "├─╮"
+    assert connector(shape.rows[3],shape.width) == "╰─┤"
+    let bars = marker(shape.rows[2],shape.width,false)
+    assert bars == "│ ●"
+}
+
+test "partial diagrams mark omitted parents instead of dangling lines" {
+    let shape = draw_lanes([Link { id: "tip", parents: ["outside"] }])?
+    assert connector(shape.rows[0],shape.width) == "┆"
+    assert marker(shape.rows[0],shape.width,false) == "●"
+}
+
+test "a selected graph keeps left and right indicators and release labels" {
+    let graph = topology(diamond())?
+    let split = relation(graph,"west","east")?
+    let window = WalkWindow { graph: graph, sides: split.side, both: true }
+    let rows = graph_rows(window,30,diamond_tags())?
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    assert text.contains("\t>east\tbranch\t") && text.contains("\t<west\tone v1\t")
+    assert !text.contains("root") && !text.contains("tip")
+}
+
+test "octopus connectors keep intermediate branches and their common lane" {
+    let shape = draw_lanes([
+        Link { id: "merge", parents: ["a","b","c"] },
+        Link { id: "a", parents: [] },Link { id: "b", parents: [] },Link { id: "c", parents: [] },
+    ])?
+    assert connector(shape.rows[0],shape.width) == "├─┬─╮"
+    assert marker(shape.rows[0],shape.width,true) == "◆    "
+}
