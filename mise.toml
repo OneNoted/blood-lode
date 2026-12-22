@@ -67,3 +67,9 @@ run = "python3 tools/workbench.py"
 
 [tasks."test-staging"]
 run = "python3 tools/verify_staging.py"
+
+[tasks.gallery]
+run = "python3 tools/cloudbank.py"
+
+[tasks."test-notes"]
+run = "python3 tools/verify_notes.py"
