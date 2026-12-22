@@ -25,3 +25,31 @@ test "a lookup does not select unrelated removals" {
     let bad = try { moved_to(items,"gone")?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "tracking a range walks around inserted, removed and replaced lines" {
+    let a = "1\n2\n3\n4\n5\n6\n"
+    let b = "header\n1\n3\n4\nedit\n6\nend\n"
+    let diff = compare_text(a,b)
+    let tracker = track(7,2,7)?
+    rewind(mut tracker,diff.edits,0)
+    assert tracker.todo.len() == 4 && tracker.found[3].line == 4 && tracker.found[5].line == 6
+    assert tracker.todo[0].line == 0 && tracker.todo[1].line == 2 && tracker.todo[3].line == 5
+    let prior = compare_text("1\n2\n4\n5\n6\n",a)
+    rewind(mut tracker,prior.edits,1)
+    assert tracker.todo.len() == 3 && tracker.found[1].revision == 1 && tracker.found[1].line == 2
+    settle(mut tracker,2)
+    assert tracker.todo.len() == 0 && tracker.found[4].revision == 2 && tracker.found[4].line == 4
+}
+
+test "all new lines can be attributed without crossing another commit" {
+    let tracker = track(3,1,3)?
+    rewind(mut tracker,compare_text("","a\nb\nc\n").edits,0)
+    assert tracker.todo.len() == 0 && tracker.found[2].line == 2
+}
+
+test "line ranges reject reversals and out-of-bounds endpoints" {
+    for pair in [[0u64,1u64],[2u64,1u64],[1u64,4u64]] {
+        let rejected = try { track(3,pair[0],pair[1])?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

@@ -1,0 +1,46 @@
+namespace lode
+
+copy struct Probe { slot: u64, line: u64 }
+copy struct Origin { revision: u64, line: u64 }
+
+struct Tracker {
+    todo: Vec<Probe> = [],
+    found: Vec<Origin> = [],
+}
+
+fn track(lines: u64, first: u64, last: u64) -> Tracker fails { Invalid } {
+    if first < 1 || last < first || last > lines { fail Invalid { why: "choose an inclusive range within 1..$lines" } }
+    let tracker = Tracker {}
+    for i in first-1..last {
+        tracker.todo.push(Probe { slot: tracker.found.len(), line: i })
+        tracker.found.push(Origin { revision: 0, line: 0 })
+    }
+    tracker
+}
+
+fn rewind(mut tracker: Tracker, edits: Vec<Splice>, revision: u64) {
+    let pending: Vec<Probe> = []
+    let i = 0u64
+    let old = 0u64
+    let new = 0u64
+    for target in tracker.todo {
+        while i < edits.len() && edits[i].b+edits[i].add <= target.line {
+            old = edits[i].a+edits[i].drop
+            new = edits[i].b+edits[i].add
+            i += 1
+        }
+        if i < edits.len() && target.line >= edits[i].b {
+            tracker.found[target.slot] = Origin { revision: revision, line: target.line }
+        } else {
+            pending.push(Probe { slot: target.slot, line: old+target.line-new })
+        }
+    }
+    tracker.todo = pending
+}
+
+fn settle(mut tracker: Tracker, revision: u64) {
+    for target in tracker.todo {
+        tracker.found[target.slot] = Origin { revision: revision, line: target.line }
+    }
+    tracker.todo = []
+}
