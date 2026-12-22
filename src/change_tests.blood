@@ -1,0 +1,37 @@
+namespace lode
+
+fn file(name: str, key: str, mode: str) -> Entry {
+    Entry { path: name, id: key, mode: mode, kind: entry_kind(mode) ?? "" }
+}
+
+fn blob(name: str, key: str) -> Entry {
+    file(name,key,"100644")
+}
+
+test "path comparison distinguishes modes, kinds and unchanged records" {
+    let a = branch_id()
+    let b = tag_id()
+    let old = [blob("keep",a),blob("tools/x",a),file("link",a,"120000"),blob("read",a),file("sub",a,"160000")]
+    let new = [blob("keep",a),file("tools/x",a,"100755"),blob("link",a),file("sub",b,"160000"),blob("add",b)]
+    let changes = by_path(old,new)
+    assert changes.len() == 5
+    let report = change_rows(changes,40,false,false)
+    let text = std.text.from_utf8_slice(report.view_of()) ?? ""
+    assert text == "A\tadd\nT\tlink\nD\tread\nM\tsub\nM\ttools/x\n"
+}
+
+test "raw changes include all zero names for the missing side" {
+    let changes = by_path([],[blob("new\tfile",tag_id())])
+    let report = change_rows(changes,40,true,false)
+    let zero = std.text.repeat("0",40)
+    let key = tag_id()
+    assert (std.text.from_utf8_slice(report.view_of()) ?? "") == ":000000 100644 $zero $key A\t\"new\\tfile\"\n"
+    let data = change_rows(changes,40,false,true)
+    assert data.len() == 11 && data[1] == 0 && data[5] == 9 && data[10] == 0
+}
+
+test "same path and same bytes with different file type still count as changes" {
+    let a = branch_id()
+    assert by_path([file("x",a,"120000")],[blob("x",a)])[0].code == "T"
+    assert by_path([blob("x",a)],[blob("x",a)]).len() == 0
+}
