@@ -1,0 +1,52 @@
+namespace lode
+
+fn candidate(found: str, next: str) -> str fails { Invalid } {
+    if found != "" && found != next { fail Invalid { why: "ambiguous object prefix, supply more digits" } }
+    next
+}
+
+fn lower_row(index: PackIndex, key: str) -> u64 {
+    let low = 0u64
+    let high = index.rows.len()
+    while low < high {
+        let middle = (low+high)/2
+        if index.rows[middle].id < key { low = middle+1 } else { high = middle }
+    }
+    low
+}
+
+fn packed_prefix(index: PackIndex, prefix: str, prior: str) -> str fails { Invalid } {
+    let at = lower_row(index,prefix)
+    let found = prior
+    for pos in at..index.rows.len() {
+        let id = index.rows[pos].id
+        if !id.starts_with(prefix) { break }
+        found = candidate(found,id)?
+    }
+    found
+}
+
+fn abbreviated(repo: Repository, value: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let prefix = std.text.lower(value)
+    let folder = prefix[0..2]
+    let dir = "${repo.dir}/objects/$folder"
+    let found = ""
+    if directory(dir)? {
+        for entry in std.sys.Fs.list(dir)? {
+            let id = "$folder${entry.name}"
+            if id.len() == repo.width && id.starts_with(prefix) && valid_hex(id) && std.sys.Fs.stat("$dir/${entry.name}")?.kind is .File {
+                found = candidate(found,id)?
+            }
+        }
+    }
+    for pack in repo.packs { found = packed_prefix(pack.index,prefix,found)? }
+    if found == "" { fail Invalid { why: "unknown object prefix $value" } }
+    found
+}
+
+fn has_name(refs: Map<str,str>, name: str) -> bool {
+    for prefix in ["","refs/heads/","refs/tags/","refs/remotes/"] {
+        if (refs.get("$prefix$name") ?? "") != "" { return true }
+    }
+    false
+}

@@ -1,0 +1,23 @@
+namespace lode
+
+test "packed prefixes use the lower bound and require unique IDs" {
+    let bytes = example_index(20,4096,12)
+    let index = parse_index(bytes.view_of(),20,5040)?
+    assert packed_prefix(index,"1111","")? == branch_id()
+    assert packed_prefix(index,"222222","")? == tag_id()
+    assert packed_prefix(index,"1112","")? == ""
+    assert packed_prefix(index,"3333","")? == ""
+    assert packed_prefix(index,"1111",branch_id())? == branch_id()
+    let duplicate = try { packed_prefix(index,"1111","11110000")?; false } catch { Invalid { why } => why.contains("ambiguous") }
+    assert duplicate
+}
+
+test "two adjacent names sharing a prefix require more digits" {
+    let index = PackIndex { trailer: "" }
+    for id in ["abcd0001","abcd0002","abce9999"] {
+        index.rows.push(PackRow { id: id, crc: 0, offset: 0 })
+    }
+    let ambiguous = try { packed_prefix(index,"abcd","")?; false } catch { Invalid { .. } => true }
+    assert ambiguous
+    assert packed_prefix(index,"abce","")? == "abce9999"
+}

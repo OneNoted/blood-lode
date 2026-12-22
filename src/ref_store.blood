@@ -26,5 +26,9 @@ fn references(repo: Repository) -> Map<str,str> needs { std.sys.Fs } fails { Inv
 
 fn resolve(repo: Repository, name: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if name.len() == repo.width && valid_hex(name) { return object_name(name,repo.width)? }
-    lookup(references(repo)?,name)?
+    let refs = references(repo)?
+    if name.len() >= 4 && name.len() < repo.width && valid_hex(name) && !has_name(refs,name) {
+        return abbreviated(repo,name)?
+    }
+    lookup(refs,name)?
 }
