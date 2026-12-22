@@ -1,0 +1,59 @@
+namespace lode
+
+struct SearchCache {
+    sources: SearchStore = SearchStore {},
+    counts: Map<str,u64> = Map.new(),
+    changes: u64 = 0,
+}
+
+fn remember_count(mut cache: SearchCache, id: str, text: str, query: Literal) -> u64 fails { Invalid } {
+    if cache.counts.len() >= 250000 { fail Invalid { why: "over 250000 distinct source versions" } }
+    let count = occurrences(text,query)
+    cache.counts.insert(id,count)
+    count
+}
+
+fn blob_count(repo: Repository, file: Entry, query: Literal, mut cache: SearchCache)
+    -> u64 needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if file.id == "" { return 0 }
+    if cache.counts.contains(file.id) { return cache.counts.get(file.id) ?? 0u64 }
+    let text = search_text(repo,file,mut cache.sources)?
+    remember_count(mut cache,file.id,text,query)?
+}
+
+fn occurrence_row(mut rows: Vec<u8>, id: str, item: Change, old: u64, fresh: u64, options: Pickaxe) -> bool {
+    if old == fresh { return false }
+    if options.commits { rows.push_str("$id\n") }
+    else { rows.push_str("$id\t$old\t$fresh\t${display_path(changed_path(item))}\n") }
+    true
+}
+
+fn pickaxe(repo: Repository, options: Pickaxe) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let window = walk_window(repo,options.search.rev)?
+    let graph = window.graph
+    let order = search_order(window,options.first)?
+    let cache = SearchCache {}
+    let rows: Vec<u8> = []
+    for i in order {
+        let commit = graph.items[i]
+        let base = if commit.parents.len() == 0 { "" } else { bound_tree(graph,commit.parents[0])? }
+        let changes = stored_changes(repo,base,commit.tree,mut cache.sources.trees)?
+        cache.changes += changes.len()
+        if cache.changes > 1000000 { fail Invalid { why: "over one million file changes, choose a smaller range" } }
+        for item in search_changes(changes,options.search.path) {
+            let old = blob_count(repo,item.before,options.search.query,mut cache)?
+            let fresh = blob_count(repo,item.after,options.search.query,mut cache)?
+            let hit = occurrence_row(mut rows,commit.id,item,old,fresh,options)
+            if hit && options.commits { break }
+            if rows.len() > 67108864 { fail Invalid { why: "results exceed 64 MiB, use --commits" } }
+        }
+    }
+    rows
+}
+
+fn pickaxe_cli(path: str, term: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    if path == "" || term == "" { fail Invalid { why: "usage: lode pickaxe REPO TERM [REV|RANGE|--all] [--first-parent] [--path PATH] [-i] [-w] [--commits]" } }
+    let options = pickaxe_options(term,search_arguments()?)?
+    let rows = pickaxe(open_repo(path)?,options)?
+    std.sys.Stdio.write_out(rows.view_of())?
+}

@@ -119,3 +119,30 @@ test "all refs does not supply a missing path" {
     let bad = try { pickaxe_options("x",["--all","--path"])?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "pickaxe reports only files where the count changed" {
+    let choice = pickaxe_options("rain",[])?
+    let item = Change { before: blob("old",branch_id()), after: blob("new",tag_id()), code: "M" }
+    let rows: Vec<u8> = []
+    assert !occurrence_row(mut rows,"ab",item,2,2,choice)
+    assert rows.len() == 0
+    assert occurrence_row(mut rows,"ab",item,2,0,choice)
+    assert (std.text.from_utf8_slice(rows.view_of()) ?? "") == "ab\t2\t0\tnew\n"
+}
+
+test "commit-only search does not append filenames or subjects" {
+    let choice = pickaxe_options("rain",["--commits"])?
+    let item = Change { before: absent(), after: blob("new",tag_id()), code: "A" }
+    let rows: Vec<u8> = []
+    assert occurrence_row(mut rows,"ab",item,0,21,choice)
+    assert (std.text.from_utf8_slice(rows.view_of()) ?? "") == "ab\n"
+}
+
+test "cached occurrence counts distinguish an absent entry and a known miss" {
+    let cache = SearchCache {}
+    let choice = pickaxe_options("rain",[])?
+    assert remember_count(mut cache,"a","dry",choice.search.query)? == 0
+    assert remember_count(mut cache,"b","rain rain",choice.search.query)? == 2
+    assert (cache.counts.get("a") ?? 8) == 0
+    assert !cache.counts.contains("")
+}
