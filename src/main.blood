@@ -14,11 +14,19 @@ fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let command = std.sys.Env.arg(0) ?? "--help"
     if command == "--help" || command == "-h" {
-        out("lode loose FILE [body]\n")?
+        out("lode loose FILE [body]\nlode info REPO ID\nlode cat REPO ID\n")?
         return
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "cat" || command == "info" {
+        if path == "" || mode == "" || (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO ID" } }
+        let repo = open_repo(path)?
+        let object = fetch(repo,mode)?
+        if command == "cat" { std.sys.Stdio.write_out(object.data.view_of())? }
+        else { out("${object.kind} ${object.data.len()}\n")? }
+        return
+    }
     if command != "loose" || path == "" || (mode != "" && mode != "body") || (std.sys.Env.arg(3) ?? "") != "" {
         fail Invalid { why: "usage: lode loose FILE [body]" }
     }
