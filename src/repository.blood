@@ -60,11 +60,12 @@ fn open_repo(path: str) -> Repository needs { std.sys.Fs } fails { Invalid, std.
     Repository { dir: dir, width: width, packs: find_packs(dir,width)? }
 }
 
-fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let id = object_name(value,repo.width)?
+fn locate_record(repo: Repository, id: str) -> PackRecord needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let dir = "${repo.dir}/objects/${id[0..2]}"
     let file = "$dir/${id[2..id.len()]}"
-    if !directory(dir)? || !std.sys.Fs.exists(file)? { return packed_object(repo,id)? }
+    if !directory(dir)? || !std.sys.Fs.exists(file)? { return packed_record(repo,id)? }
     let raw = bounded(file,17825792)?
-    loose(raw.view_of())?
+    let obj = loose(raw.view_of())?
+    let head = PackHeader { kind: obj.kind, start: 0, size: obj.data.len() }
+    PackRecord { head: head, body: obj.data }
 }

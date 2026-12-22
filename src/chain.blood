@@ -1,0 +1,50 @@
+namespace lode
+
+struct Chain {
+    seen: Map<str,bool> = Map.new(),
+    plans: Vec<Vec<u8>> = [],
+    bytes: u64 = 0,
+}
+
+fn visit(mut chain: Chain, id: str) fails { Invalid } {
+    if chain.seen.get(id) ?? false { fail Invalid { why: "delta cycle at $id" } }
+    if chain.plans.len() > 128 { fail Invalid { why: "delta depth exceeds 128" } }
+    chain.seen.insert(id,true)
+}
+
+fn delta_base(head: PackHeader, index: PackIndex) -> str fails { Invalid } {
+    if head.kind == "ref" { return head.base }
+    if head.kind != "ofs" { return "" }
+    let number = index.by_offset.get(head.offset) ?? fail Invalid { why: "delta references an unindexed offset" }
+    index.rows[number].id
+}
+
+fn replay(source: Object, plans: Vec<Vec<u8>>) -> Object fails { Invalid } {
+    let out = source
+    let left = plans.len()
+    let total = 0u64
+    while left != 0 {
+        left -= 1
+        out.data = expand(out.data.view_of(),plans[left].view_of())?
+        total += out.data.len()
+        if total > 134217728 { fail Invalid { why: "delta expansion exceeds 128 MiB" } }
+    }
+    out
+}
+
+fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let current = object_name(value,repo.width)?
+    let chain = Chain {}
+    while true {
+        visit(mut chain,current)?
+        let record = locate_record(repo,current)?
+        if record.head.base == "" {
+            let item = Object { kind: record.head.kind, data: record.body }
+            return replay(item,chain.plans)?
+        }
+        chain.bytes += record.body.len()
+        if chain.bytes > 33554432 { fail Invalid { why: "delta programs exceed 32 MiB" } }
+        chain.plans.push(record.body)
+        current = record.head.base
+    }
+}

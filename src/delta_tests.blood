@@ -38,3 +38,32 @@ test "invalid delta programs never return a partial result" {
         assert rejected
     }
 }
+
+test "the deepest base is expanded first and its type survives" {
+    let source = Object { kind: "tree", data: [1,2] }
+    let top: Vec<u8> = [3,2,145,1,2]
+    let middle: Vec<u8> = [2,3,144,2,1,3]
+    let result = replay(source,[top,middle])?
+    assert result.kind == "tree" && result.data.len() == 2 && result.data[0] == 2 && result.data[1] == 3
+}
+
+test "offset deltas must point to an indexed record boundary" {
+    let data = example_index(20,300,12)
+    let index = parse_index(data.view_of(),20,450)?
+    let header = PackHeader { kind: "ofs", size: 3, start: 5, offset: 12 }
+    assert delta_base(header,index)? == tag_id()
+    header.offset = 15
+    let bad = try { delta_base(header,index)?; false } catch { Invalid { .. } => true }
+    assert bad
+    header.kind = "ref"
+    header.base = branch_id()
+    assert delta_base(header,index)? == branch_id()
+}
+
+test "resolution refuses a cycle before reading the same object twice" {
+    let chain = Chain {}
+    visit(mut chain,branch_id())?
+    visit(mut chain,tag_id())?
+    let bad = try { visit(mut chain,branch_id())?; false } catch { Invalid { .. } => true }
+    assert bad
+}

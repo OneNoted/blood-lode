@@ -65,12 +65,12 @@ fn read_record(pack: Pack, row: PackRow) -> PackRecord needs { std.sys.Fs } fail
     unpack_record(raw.view_of(),row.offset,row.id.len()/2,row.crc)?
 }
 
-fn packed_object(repo: Repository, id: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn packed_record(repo: Repository, id: str) -> PackRecord needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     for pack in repo.packs {
         let i = pack.index.by_id.get(id) ?? continue
         let record = read_record(pack,pack.index.rows[i])?
-        if record.head.kind == "ofs" || record.head.kind == "ref" { fail Invalid { why: "object $id requires delta resolution" } }
-        return Object { kind: record.head.kind, data: record.body }
+        record.head.base = delta_base(record.head,pack.index)?
+        return record
     }
     fail Invalid { why: "object $id not found" }
 }
