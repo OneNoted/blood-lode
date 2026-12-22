@@ -91,3 +91,30 @@ test "fully shared review endpoints have no integrations" {
     let map = integrations(topology(diamond())?,Release { id: "tip" })?
     assert map.keys().len() == 0
 }
+
+fn traced_diamond() -> Timeline fails { Invalid } {
+    let graph = topology(diamond())?
+    Timeline { graph: graph, labels: diamond_tags(), groups: intervals(graph,"tip",diamond_tags())? }
+}
+
+test "release trace finds the integration, not the side branch label" {
+    let trace = trace_revision(traced_diamond()?,"east")?
+    assert trace.commit == "east" && trace.entry == "merge"
+    assert trace.release == "merge" && trace.tags[0] == "v2"
+    assert trace.path == "merge^2" && trace.steps == 1
+    assert trace_text(trace).contains("release\tmerge\tv2\n")
+}
+
+test "a pending change is separate from all published tags" {
+    let trace = trace_revision(traced_diamond()?,"tip")?
+    assert trace.tags.len() == 0 && trace.path == "tip"
+    assert trace_text(trace).contains("pending\ttip\n")
+}
+
+test "a trace retains every release alias and rejects an out-of-branch target" {
+    let history = traced_diamond()?
+    let trace = trace_revision(history,"west")?
+    assert trace_text(trace).contains("release\twest\tone\tv1\n")
+    let rejected = try { trace_revision(history,"other")?; false } catch { Invalid { .. } => true }
+    assert rejected
+}

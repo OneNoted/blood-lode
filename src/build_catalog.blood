@@ -34,6 +34,7 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
         tags: public_tags(group.tags), files: files, changes: summary,
     }
     release.languages = languages(files,pool.rows)
+    let routes = integrations(history.graph,group)?
     for i in group.members {
         let record = history.graph.items[i]
         let previous = if record.parents.len() == 0 { "" } else { bound_tree(history.graph,record.parents[0])? }
@@ -43,7 +44,9 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
             compare_for_export(repo,previous,record.tree,mut pool,mut limits)?
         }
         let tags = history.labels.get(record.id) ?? []
-        release.commits.push(brief(record,tags,diff))
+        let member = brief(record,tags,diff)
+        member.arrival = routes.get(record.id) ?? fail Invalid { why: "missing integration for release member" }
+        release.commits.push(member)
     }
     release.diagram = release_diagram(release.commits)?
     release

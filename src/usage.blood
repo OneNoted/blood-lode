@@ -3,6 +3,7 @@ namespace lode
 fn usage() -> str {
     let text = std.text.to_bytes("Lode · read committed Git history\n\nHistory\n")
     text.push_str("  lode releases REPO [REV]\n")
+    text.push_str("  lode trace REPO REV [TIP] [--json]\n")
     text.push_str("  lode contains REPO REV [--tags|--branches] [--first-parent]\n")
     text.push_str("  lode describe REPO [REV] [--tags] [--first-parent] [--long] [--always] [--exact-match] [--abbrev=N]\n")
     text.push_str("  lode explore REPO [REV [COUNT [TITLE]]]\n")

@@ -7,6 +7,7 @@ struct Brief {
     time: u64,
     tags: Vec<str>,
     changes: ComparisonView,
+    arrival: Arrival = Arrival { entry: "" },
 }
 
 struct Edition {
