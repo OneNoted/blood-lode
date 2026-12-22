@@ -1,0 +1,55 @@
+namespace lode
+
+struct Relation {
+    side: Vec<u64> = [],
+    left: u64 = 0,
+    right: u64 = 0,
+    shared: u64 = 0,
+    bases: Vec<str> = [],
+}
+
+fn relation(graph: Graph, left: str, right: str) -> Relation fails { Invalid } {
+    let result = Relation {}
+    let below: Vec<bool> = []
+    for i in 0..graph.items.len() {
+        result.side.push(0u64)
+        below.push(false)
+    }
+    let a = graph.index.get(left) ?? fail Invalid { why: "missing left tip" }
+    let b = graph.index.get(right) ?? fail Invalid { why: "missing right tip" }
+    result.side[a] = 1u64
+    result.side[b] |= 2u64
+    for i in graph.order {
+        let mask = result.side[i]
+        if mask == 0 { continue }
+        if mask == 1 { result.left += 1 }
+        if mask == 2 { result.right += 1 }
+        if mask == 3 {
+            result.shared += 1
+            if !below[i] { result.bases.push(graph.items[i].id) }
+        }
+        for parent in graph.items[i].parents {
+            let at = graph.index.get(parent) ?? fail Invalid { why: "missing common ancestor" }
+            result.side[at] |= mask
+            if mask == 3 { below[at] = true }
+        }
+    }
+    result
+}
+
+struct Comparison { graph: Graph, split: Relation }
+
+fn compare_revisions(repo: Repository, left: str, right: str) -> Comparison needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let a = start_commit(repo,left)?
+    let b = start_commit(repo,right)?
+    let graph = reachable(repo,[a,b])?
+    Comparison { graph: graph, split: relation(graph,a,b)? }
+}
+
+fn compare_cli(command: str, path: str, left: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let right = std.sys.Env.arg(3) ?? ""
+    if path == "" || left == "" || right == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO LEFT RIGHT" } }
+    let split = compare_revisions(open_repo(path)?,left,right)?.split
+    if command == "count" { out("${split.left}\t${split.right}\n")? }
+    else { for base in split.bases { out("$base\n")? } }
+}

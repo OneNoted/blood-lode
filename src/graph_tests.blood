@@ -57,3 +57,30 @@ test "a pending merge parent is scheduled only once" {
     enqueue(mut todo,"base")?
     assert todo.ids.len() == 2 && todo.ids[1] == "other"
 }
+
+test "painted tips count each ancestor once" {
+    let graph = topology(diamond())?
+    let split = relation(graph,"west","east")?
+    assert split.left == 1 && split.right == 1 && split.shared == 1
+    assert split.bases.len() == 1 && split.bases[0] == "root"
+    let included = relation(graph,"west","tip")?
+    assert included.left == 0 && included.right == 3 && included.shared == 2
+    assert included.bases.len() == 1 && included.bases[0] == "west"
+    let same = relation(graph,"tip","tip")?
+    assert same.left == 0 && same.right == 0 && same.shared == 5 && same.bases[0] == "tip"
+}
+
+test "criss-cross histories have two incomparable best common ancestors" {
+    let items = diamond()
+    items.push(node("alternative",555,["east","west"]))
+    let graph = topology(items)?
+    let split = relation(graph,"tip","alternative")?
+    assert split.left == 2 && split.right == 1 && split.shared == 3
+    assert split.bases.len() == 2 && split.bases[0] == "east" && split.bases[1] == "west"
+}
+
+test "unrelated tips have no base" {
+    let graph = topology([node("x",2,[]),node("z",5,[])])?
+    let split = relation(graph,"x","z")?
+    assert split.bases.len() == 0 && split.shared == 0 && split.left == 1 && split.right == 1
+}
