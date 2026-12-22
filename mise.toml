@@ -46,3 +46,6 @@ run = "transfusion run -- explore"
 
 [tasks."test-explore"]
 run = "python3 tools/verify_explorer.py"
+
+[tasks."test-scale"]
+run = "python3 tools/scale.py"
