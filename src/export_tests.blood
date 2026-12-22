@@ -90,3 +90,30 @@ test "empty, added, exact move and binary files have distinct summaries" {
     assert summary.files.len() == 3 && summary.added == 2 && summary.removed == 0 && summary.unavailable == 1
     assert summary.files[2].status == "same" && summary.files[2].prior == "one"
 }
+
+test "the public commit schema excludes identities and raw messages" {
+    let record = parse_commit(branch_id(),merge_record())?
+    let entry = brief(record,["v1","private@example.invalid"],ComparisonView {})
+    let wire = std.json.encode(entry)
+    assert !wire.contains("Summer Lake") && !wire.contains("example.invalid") && !wire.contains("Details")
+    assert wire.contains("Merge island") && wire.contains("[redacted]")
+    assert entry.parents.len() == 2 && entry.tags[0] == "v1"
+}
+
+test "release count and commit limits are checked before reading snapshots" {
+    let groups = intervals(topology(diamond())?,"tip",diamond_tags())?
+    assert catalog_limit(groups,2)? == 2 && catalog_limit(groups,32)? == 4
+    for value in [0u64,129u64] {
+        let rejected = try { catalog_limit(groups,value)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "catalog titles never default to local directory names" {
+    assert project_title("")? == "Project history"
+    assert project_title("Rainfall 2.0")? == "Rainfall 2.0"
+    for label in ["../workspace","name@example.invalid","C:\\work","a\nb"] {
+        let bad = try { project_title(label)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

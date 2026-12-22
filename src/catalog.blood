@@ -1,0 +1,64 @@
+namespace lode
+
+struct Brief {
+    id: str,
+    parents: Vec<str>,
+    subject: str,
+    time: u64,
+    tags: Vec<str>,
+    changes: ComparisonView,
+}
+
+struct Edition {
+    id: str,
+    base: str,
+    time: u64,
+    subject: str,
+    tags: Vec<str>,
+    files: Vec<FileView>,
+    changes: ComparisonView,
+    commits: Vec<Brief> = [],
+}
+
+struct Catalog {
+    schema: u64 = 1,
+    title: str,
+    tip: str,
+    total_releases: u64,
+    total_commits: u64,
+    shallow: bool,
+    redacted: u64 = 0,
+    omitted: u64 = 0,
+    releases: Vec<Edition> = [],
+    bodies: Vec<Preview> = [],
+}
+
+fn public_tags(names: Vec<str>) -> Vec<str> {
+    let result: Vec<str> = []
+    for name in names { result.push(share_label(name)) }
+    result
+}
+
+fn brief(item: Commit, tags: Vec<str>, changes: ComparisonView) -> Brief {
+    Brief {
+        id: item.id, parents: item.parents, subject: share_label(item.subject),
+        time: item.time, tags: public_tags(tags), changes: changes,
+    }
+}
+
+fn project_title(value: str) -> str fails { Invalid } {
+    if value == "" { return "Project history" }
+    if value.len() > 80 || value.contains("/") || value.contains("\\") || value.contains("@") || share_label(value) != value {
+        fail Invalid { why: "choose a short project title without paths or addresses" }
+    }
+    value
+}
+
+fn catalog_limit(groups: Vec<Release>, count: u64) -> u64 fails { Invalid } {
+    if count == 0 || count > 128 { fail Invalid { why: "choose 1 to 128 releases" } }
+    let take = if count < groups.len() { count } else { groups.len() }
+    let commits = 0u64
+    for i in 0..take { commits += groups[i].members.len() }
+    if commits > 2000 { fail Invalid { why: "export at most 2000 commits, choose fewer releases" } }
+    take
+}

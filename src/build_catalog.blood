@@ -1,0 +1,78 @@
+namespace lode
+
+struct ExportLimits {
+    changes: u64 = 0,
+    snapshots: u64 = 0,
+}
+
+fn bound_tree(graph: Graph, id: str) -> str fails { Invalid } {
+    if id == "" { return "" }
+    let i = graph.index.get(id) ?? fail Invalid { why: "missing snapshot boundary" }
+    graph.items[i].tree
+}
+
+fn compare_for_export(repo: Repository, left: str, right: str, mut pool: SourcePool, mut limits: ExportLimits)
+    -> ComparisonView needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let items = exact_moves(changed_files(repo,left,right)?)
+    limits.changes += items.len()
+    if limits.changes > 50000 { fail Invalid { why: "over 50000 file changes, choose fewer releases" } }
+    comparison_view(repo,items,mut pool)?
+}
+
+fn edition(repo: Repository, history: Timeline, group: Release, mut pool: SourcePool, mut limits: ExportLimits)
+    -> Edition needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let position = history.graph.index.get(group.id) ?? fail Invalid { why: "missing release" }
+    let current = history.graph.items[position]
+    let entries = snapshot(repo,current.tree)?
+    limits.snapshots += entries.len()
+    if limits.snapshots > 100000 { fail Invalid { why: "over 100000 snapshot entries, choose fewer releases" } }
+    let files = file_views(repo,entries,mut pool)?
+    let base = bound_tree(history.graph,group.base)?
+    let summary = compare_for_export(repo,base,current.tree,mut pool,mut limits)?
+    let release = Edition {
+        id: group.id, base: group.base, time: current.time, subject: share_label(current.subject),
+        tags: public_tags(group.tags), files: files, changes: summary,
+    }
+    for i in group.members {
+        let record = history.graph.items[i]
+        let previous = if record.parents.len() == 0 { "" } else { bound_tree(history.graph,record.parents[0])? }
+        let diff = if previous == base && record.tree == current.tree {
+            summary
+        } else {
+            compare_for_export(repo,previous,record.tree,mut pool,mut limits)?
+        }
+        let tags = history.labels.get(record.id) ?? []
+        release.commits.push(brief(record,tags,diff))
+    }
+    release
+}
+
+fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
+    -> Catalog needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let name = project_title(title)?
+    let history = timeline(repo,revision)?
+    let take = catalog_limit(history.groups,count)?
+    let pool = new_pool()
+    let limits = ExportLimits {}
+    let result = Catalog {
+        title: name, tip: history.groups[0].id, total_releases: history.groups.len(),
+        total_commits: history.graph.items.len(), shallow: repo.cuts.len() > 0,
+    }
+    for i in 0..take {
+        let group = edition(repo,history,history.groups[i],mut pool,mut limits)?
+        result.releases.push(group)
+    }
+    result.bodies = pool.rows
+    result.redacted = pool.redacted
+    result.omitted = pool.omitted
+    result
+}
+
+fn export_cli(path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let count = decimal(std.sys.Env.arg(3) ?? "12")?
+    let title = std.sys.Env.arg(4) ?? ""
+    if path == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode catalog REPO [REV [COUNT [TITLE]]]" } }
+    let rev = if name == "" { "HEAD" } else { name }
+    let catalog = build_catalog(open_repo(path)?,rev,count,title)?
+    out(std.json.encode(catalog))?
+}
