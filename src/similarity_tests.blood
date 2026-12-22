@@ -34,3 +34,21 @@ test "same basename wins a tie and low similarity does not form a rename" {
     let matches = ranked_moves(old,new)
     assert matches.len() == 1 && matches[0].from == 1 && matches[0].score == 66
 }
+
+test "partial rename scores preserve leading zeros in raw status only" {
+    let old = blob("notes",branch_id())
+    let fresh = blob("journal",tag_id())
+    let items = by_path([old],[fresh])
+    let moved = apply_moves(items,[Move { from: 1, to: 0, score: 75 }])
+    assert moved.len() == 1 && moved[0].code == "R075" && moved[0].before.path == "notes"
+    let text = formatted(moved[0],compare_text("a\nb\nc\nd\n","a\nb\nc\ne\n"))
+    assert text.contains("similarity index 75%\nrename from notes\nrename to journal\n")
+    assert text.ends_with("-d\n+e\n")
+}
+
+test "edited rename search is explicit and mutually exclusive with path-only reports" {
+    assert change_options(["--similar","-z"])?.similar
+    assert !change_options([])?.similar
+    let bad = try { change_options(["--similar","--no-renames"])?; false } catch { Invalid { .. } => true }
+    assert bad
+}

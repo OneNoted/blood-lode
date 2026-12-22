@@ -25,7 +25,7 @@ fn patch(mut out: Vec<u8>, item: Change, diff: TextDiff, width: u64, context: u6
     else if item.code == "D" { out.push_str("deleted file mode ${a.mode}\n") }
     else if a.mode != b.mode { out.push_str("old mode ${a.mode}\nnew mode ${b.mode}\n") }
     if item.code.starts_with("R") {
-        let score = decimal(item.code[1..item.code.len()]) ?? 100u64
+        let score = if item.code == "R100" { "100" } else { item.code[2..item.code.len()] }
         out.push_str("similarity index $score%\nrename from ${display_path(old)}\nrename to ${display_path(fresh)}\n")
     }
     if a.id == b.id { return }

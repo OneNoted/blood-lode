@@ -14,7 +14,7 @@ fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let command = std.sys.Env.arg(0) ?? "--help"
     if command == "--help" || command == "-h" {
-        out("lode loose FILE [body]\nlode packs REPO [objects]\nlode refs REPO\nlode diff REPO OLD NEW [PATH]\nlode stats REPO OLD NEW [PATH]\nlode changes REPO OLD NEW [--raw] [-z] [--no-renames]\nlode bases REPO LEFT RIGHT\nlode count REPO LEFT RIGHT\nlode rev REPO REV[:PATH]\nlode log REPO [REV [COUNT]]\nlode walk REPO [REV|--all [COUNT]]\nlode tree REPO [REV] [-r|-z|-rz]\nlode info REPO REV[:PATH]\nlode cat REPO REV[:PATH]\n")?
+        out("lode loose FILE [body]\nlode packs REPO [objects]\nlode refs REPO\nlode diff REPO OLD NEW [--similar] [PATH]\nlode stats REPO OLD NEW [--similar] [PATH]\nlode changes REPO OLD NEW [--raw] [-z] [--no-renames|--similar]\nlode bases REPO LEFT RIGHT\nlode count REPO LEFT RIGHT\nlode rev REPO REV[:PATH]\nlode log REPO [REV [COUNT]]\nlode walk REPO [REV|--all [COUNT]]\nlode tree REPO [REV] [-r|-z|-rz]\nlode info REPO REV[:PATH]\nlode cat REPO REV[:PATH]\n")?
         return
     }
     let path = std.sys.Env.arg(1) ?? ""
