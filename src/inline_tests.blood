@@ -95,3 +95,42 @@ test "large replacements and huge lines skip detailed pairing" {
     assert pair_lines(compare_text(huge,"$huge!"),mut budget).len() == 0
     assert pair_lines(compare_text(block,block.replace("x","y")),mut budget).len() == 0
 }
+
+fn reviewed_text(before: str, after: str) -> str {
+    let output: Vec<u8> = []
+    let budget = PairBudget {}
+    review_words(mut output,compare_text(before,after),mut budget)
+    std.text.from_utf8_slice(output.view_of()) ?? ""
+}
+
+test "terminal review interleaves paired lines and disjoint insertions" {
+    let a = "same\nwind(5)\nrain(2)\n"
+    let b = "same\nwind(4)\npause()\nrain(3)\n"
+    let text = reviewed_text(a,b)
+    assert text == "2:2  wind([-5-]{+4+})\n+:3  pause()\n3:4  rain([-2-]{+3+})\n"
+}
+
+test "review retains full deletions and omitted final line feeds" {
+    assert reviewed_text("drop\n","") == "1:-  drop\n"
+    assert reviewed_text("","value") == "+:1  value [no newline]\n"
+    assert reviewed_text("a\n","a") == "1:1  a[-LF-]{+no newline+}\n"
+    assert reviewed_text("a\r\n","a\n") == "1:1  a[-CRLF-]{+LF+}\n"
+}
+
+test "word review does not emit terminal escapes" {
+    let bytes: Vec<u8> = [27,91,51,49,109,88,10]
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert reviewed_text("",text) == "+:1  \\x1b[31mX\n"
+}
+
+test "unchanged and binary content descriptions" {
+    assert reviewed_text("same\n","same\n") == ""
+    let output: Vec<u8> = []
+    let budget = PairBudget {}
+    review_words(mut output,TextDiff { binary: true },mut budget)
+    assert (std.text.from_utf8_slice(output.view_of()) ?? "") == "Binary content differs\n"
+}
+
+test "a bare final carriage return is part of the content" {
+    assert reviewed_text("test\r","test") == "1:1  test[-\\x0d-] [no newline]\n"
+}

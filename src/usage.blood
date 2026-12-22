@@ -18,6 +18,7 @@ fn usage() -> str {
     text.push_str("  lode symbol-diff REPO OLD NEW [PATH]\n")
     text.push_str("  lode changes REPO OLD NEW [--raw] [-z] [--no-renames|--similar]\n")
     text.push_str("  lode diff REPO OLD NEW [--similar] [PATH]\n")
+    text.push_str("  lode word-diff REPO OLD NEW [--similar] [PATH]\n")
     text.push_str("  lode stats REPO OLD NEW [--similar] [PATH]\n")
     text.push_str("  lode follow REPO REV PATH [--exact]\n")
     text.push_str("  lode blame REPO REV PATH [FIRST LAST] [--exact]\n")

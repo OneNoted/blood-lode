@@ -44,6 +44,6 @@ fn diff_cli(command: str, path: str, left: str) needs { std.sys.Env, std.sys.Fs,
     let items = changed_files(repo,selected_tree(repo,left)?,selected_tree(repo,right)?)?
     items = exact_moves(items)
     if similar { items = edited_moves(repo,items)? }
-    let output = format_diff(repo,items,filter,command == "stats")?
+    let output = if command == "word-diff" { word_review(repo,items,filter)? } else { format_diff(repo,items,filter,command == "stats")? }
     std.sys.Stdio.write_out(output.view_of())?
 }

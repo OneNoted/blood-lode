@@ -65,7 +65,7 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
         follow_cli(path,mode)?
         return
     }
-    if command == "diff" || command == "stats" {
+    if command == "diff" || command == "stats" || command == "word-diff" {
         diff_cli(command,path,mode)?
         return
     }

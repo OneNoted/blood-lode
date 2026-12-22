@@ -1,0 +1,94 @@
+namespace lode
+
+fn terminal_text(mut out: Vec<u8>, text: str) {
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c < 32 && c != 9 || c == 127 {
+            let one: Vec<u8> = [c]
+            out.push_str("\\x${std.enc.hex_str(one.view_of())}")
+        } else { out.push(c) }
+    }
+}
+
+fn ending(text: str) -> str {
+    if text.ends_with("\r\n") { "CRLF" } else if text.ends_with("\n") { "LF" } else { "no newline" }
+}
+
+fn unpaired(mut out: Vec<u8>, lines: Vec<str>, start: u64, stop: u64, added: bool) {
+    for i in start..stop {
+        if added { out.push_str("+:${i+1}  ") } else { out.push_str("${i+1}:-  ") }
+        let text = lines[i]
+        let n = line_width(text)
+        terminal_text(mut out,text[0..n])
+        if !text.ends_with("\n") { out.push_str(" [no newline]") }
+        out.push(10u8)
+    }
+}
+
+fn review_pair(mut out: Vec<u8>, pair: LinePair, a: str, b: str) {
+    out.push_str("${pair.left+1}:${pair.right+1}  ")
+    let start = 0u64
+    for edit in pair.edits {
+        terminal_text(mut out,a[start..edit.a])
+        if edit.drop > 0 {
+            out.push_str("[-")
+            terminal_text(mut out,a[edit.a..edit.a+edit.drop])
+            out.push_str("-]")
+        }
+        if edit.add > 0 {
+            out.push_str("{+")
+            terminal_text(mut out,b[edit.b..edit.b+edit.add])
+            out.push_str("+}")
+        }
+        start = edit.a+edit.drop
+    }
+    let stop = line_width(a)
+    terminal_text(mut out,a[start..stop])
+    let old = ending(a)
+    let fresh = ending(b)
+    if old != fresh { out.push_str("[-$old-]{+$fresh+}") }
+    else if old == "no newline" { out.push_str(" [no newline]") }
+    out.push(10u8)
+}
+
+fn review_words(mut out: Vec<u8>, diff: TextDiff, mut budget: PairBudget) {
+    if diff.binary { out.push_str("Binary content differs\n"); return }
+    let pairs = pair_lines(diff,mut budget)
+    let pos = 0u64
+    for edit in diff.edits {
+        let a = edit.a
+        let b = edit.b
+        while pos < pairs.len() && pairs[pos].left < edit.a+edit.drop {
+            let pair = pairs[pos]
+            unpaired(mut out,diff.before,a,pair.left,false)
+            unpaired(mut out,diff.after,b,pair.right,true)
+            review_pair(mut out,pair,diff.before[pair.left],diff.after[pair.right])
+            a = pair.left+1
+            b = pair.right+1
+            pos += 1
+        }
+        unpaired(mut out,diff.before,a,edit.a+edit.drop,false)
+        unpaired(mut out,diff.after,b,edit.b+edit.add,true)
+    }
+}
+
+fn word_review(repo: Repository, items: Vec<Change>, filter: str) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if filter != "" && !valid_path(filter) { fail Invalid { why: "expected a relative file or directory" } }
+    let out: Vec<u8> = []
+    let budget = PairBudget {}
+    for item in items {
+        if !matches_path(item,filter) { continue }
+        out.push_str("${item.code} ")
+        if item.code.starts_with("R") { out.push_str("${display_path(item.before.path)} → ") }
+        out.push_str(display_path(changed_path(item)))
+        if item.before.mode != item.after.mode {
+            let a = if item.before.mode == "" { "-" } else { item.before.mode }
+            let b = if item.after.mode == "" { "-" } else { item.after.mode }
+            out.push_str(" ($a → $b)")
+        }
+        out.push(10u8)
+        review_words(mut out,differences(repo,item)?,mut budget)
+        if out.len() > 67108864 { fail Invalid { why: "review exceeds 64 MiB, choose a path" } }
+    }
+    out
+}

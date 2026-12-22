@@ -5,11 +5,15 @@ struct WordChunks {
     starts: Vec<u64> = [0],
 }
 
+fn line_width(text: str) -> u64 {
+    if text.ends_with("\r\n") { return text.len()-2 }
+    if text.ends_with("\n") { return text.len()-1 }
+    text.len()
+}
+
 fn word_chunks(text: str) -> WordChunks {
     let parts = WordChunks {}
-    let n = text.len()
-    if n > 0 && text.byte(n-1) == 10 { n -= 1 }
-    if n > 0 && text.byte(n-1) == 13 { n -= 1 }
+    let n = line_width(text)
     let at = 0u64
     while at < n {
         let start = at
