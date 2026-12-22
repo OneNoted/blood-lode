@@ -1,0 +1,71 @@
+namespace lode
+
+struct BlameOptions {
+    first: u64 = 1,
+    last: u64 = 0,
+    similar: bool = true,
+}
+
+fn blame_options(args: Vec<str>) -> BlameOptions fails { Invalid } {
+    let result = BlameOptions {}
+    let numbers: Vec<u64> = []
+    for arg in args {
+        if arg == "" { continue }
+        if arg == "--exact" && result.similar { result.similar = false }
+        else { numbers.push(decimal(arg)?) }
+    }
+    if numbers.len() == 0 { return result }
+    if numbers.len() != 2 || numbers[0] == 0 || numbers[1] < numbers[0] { fail Invalid { why: "choose increasing first and last line numbers" } }
+    result.first = numbers[0]
+    result.last = numbers[1]
+    result
+}
+
+fn blame_rows(versions: Vec<Version>, lines: Vec<str>, origins: Vec<Origin>, first: u64) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    for i in 0..origins.len() {
+        let match_line = origins[i]
+        let origin = versions[match_line.revision]
+        let path = display_path(origin.change.after.path)
+        let line = lines[first-1+i]
+        bytes.push_str("${origin.id}\t${match_line.line+1}\t${first+i}\t$path\t$line")
+        if !line.ends_with("\n") { bytes.push(10u8) }
+    }
+    bytes
+}
+
+fn attribution(repo: Repository, versions: Vec<Version>, lines: Vec<str>, options: BlameOptions) -> Vec<Origin> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if lines.len() == 0 && options.last == 0 { return [] }
+    let last = if options.last == 0 { lines.len() } else { options.last }
+    let tracker = track(lines.len(),options.first,last)?
+    let recent = lines
+    for i in 0..versions.len() {
+        let change = versions[i].change
+        if !continue_line(change) { settle(mut tracker,i); break }
+        if change.before.id == change.after.id { continue }
+        let prior = file_contents(repo,change.before)?
+        if prior.binary { settle(mut tracker,i); break }
+        let earlier = lines_of(prior.text)
+        rewind(mut tracker,splices(earlier,recent),i)
+        if tracker.todo.len() == 0 { break }
+        recent = earlier
+    }
+    if tracker.todo.len() > 0 { fail Invalid { why: "incomplete attribution" } }
+    tracker.found
+}
+
+fn blame_cli(path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let file = std.sys.Env.arg(3) ?? ""
+    if path == "" || name == "" || file == "" || (std.sys.Env.arg(7) ?? "") != "" {
+        fail Invalid { why: "usage: lode blame REPO REV PATH [FIRST LAST] [--exact]" }
+    }
+    let options = blame_options([std.sys.Env.arg(4) ?? "",std.sys.Env.arg(5) ?? "",std.sys.Env.arg(6) ?? ""])?
+    let repo = open_repo(path)?
+    let versions = lineage(repo,name,file,options.similar)?
+    let content = file_contents(repo,versions[0].change.after)?
+    if content.binary { fail Invalid { why: "cannot attribute binary data" } }
+    let lines = lines_of(content.text)
+    let origins = attribution(repo,versions,lines,options)?
+    let bytes = blame_rows(versions,lines,origins,options.first)
+    std.sys.Stdio.write_out(bytes.view_of())?
+}
