@@ -25,3 +25,6 @@ run = "python3 tools/fixture.py"
 
 [tasks."test-packs"]
 run = "python3 tools/verify_packs.py"
+
+[tasks."test-graph"]
+run = "python3 tools/verify_graph.py"
