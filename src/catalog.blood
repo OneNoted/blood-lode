@@ -18,6 +18,7 @@ struct Edition {
     files: Vec<FileView>,
     changes: ComparisonView,
     commits: Vec<Brief> = [],
+    languages: Vec<Language> = [],
 }
 
 struct Catalog {
@@ -30,6 +31,7 @@ struct Catalog {
     redacted: u64 = 0,
     omitted: u64 = 0,
     releases: Vec<Edition> = [],
+    activity: Vec<Activity> = [],
     bodies: Vec<Preview> = [],
 }
 

@@ -1,0 +1,31 @@
+namespace lode
+
+fn publication(id: str, counts: Vec<u64>) -> Edition {
+    let release = Edition { id: id, base: "", time: 0, subject: id, tags: [], files: [], changes: ComparisonView {} }
+    for n in counts { release.commits.push(brief(node(id,0,[]),[],ComparisonView { added: n, removed: n*2 })) }
+    release
+}
+
+test "activity reads oldest to newest without combining adjacent releases" {
+    let groups = [publication("new",[4,3,2]),publication("old",[1,0])]
+    let points = activity(groups,2)
+    assert points.len() == 2 && points[0].release == 1 && points[1].release == 0
+    assert points[1].first == 0 && points[1].stop == 3 && points[1].added == 9 && points[1].removed == 18
+    let detailed = activity(groups,100)
+    assert detailed.len() == 5 && detailed[0].added == 0 && detailed[4].added == 4
+    assert detailed[0].first == 1 && detailed[0].stop == 2
+}
+
+test "snapshot language counts include duplicate files but only visible text lines" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"one\ntwo\n")?
+    let b = remember_body(mut pool,Preview { id: tag_id(), status: "binary" })
+    let files = [
+        FileView { path: "a", mode: "100644", source: a, lang: "Blood" },
+        FileView { path: "b", mode: "100644", source: b, lang: "Other" },
+        FileView { path: "c", mode: "100644", source: a, lang: "Blood" },
+    ]
+    let counts = languages(files,pool.rows)
+    assert counts.len() == 2 && counts[0].name == "Blood" && counts[0].files == 2 && counts[0].lines == 4
+    assert counts[1].unavailable == 1 && counts[1].lines == 0
+}

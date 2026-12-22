@@ -33,6 +33,7 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
         id: group.id, base: group.base, time: current.time, subject: share_label(current.subject),
         tags: public_tags(group.tags), files: files, changes: summary,
     }
+    release.languages = languages(files,pool.rows)
     for i in group.members {
         let record = history.graph.items[i]
         let previous = if record.parents.len() == 0 { "" } else { bound_tree(history.graph,record.parents[0])? }
@@ -62,6 +63,7 @@ fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
         let group = edition(repo,history,history.groups[i],mut pool,mut limits)?
         result.releases.push(group)
     }
+    result.activity = activity(result.releases,128)
     result.bodies = pool.rows
     result.redacted = pool.redacted
     result.omitted = pool.omitted
