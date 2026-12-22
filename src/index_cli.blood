@@ -1,0 +1,78 @@
+namespace lode
+
+struct IndexOptions {
+    flags: bool = false,
+    conflicts: bool = false,
+    nul: bool = false,
+}
+
+fn index_options(args: Vec<str>) -> IndexOptions fails { Invalid } {
+    let result = IndexOptions {}
+    for arg in args {
+        if arg == "" { continue }
+        if arg == "--flags" { result.flags = true }
+        else if arg == "--unmerged" { result.conflicts = true }
+        else if arg == "-z" { result.nul = true }
+        else { fail Invalid { why: "choose --flags, --unmerged or -z" } }
+    }
+    result
+}
+
+fn flag_names(entry: Staged) -> str {
+    let text = ""
+    if entry.valid { text = "assume-valid" }
+    if entry.skip { text = if text == "" { "skip-worktree" } else { "$text,skip-worktree" } }
+    if entry.intent { text = if text == "" { "intent-to-add" } else { "$text,intent-to-add" } }
+    if text == "" { "-" } else { text }
+}
+
+fn index_rows(index: IndexFile, options: IndexOptions) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for entry in index.entries {
+        if options.conflicts && entry.stage == 0 { continue }
+        let item = entry.item
+        out.push_str("${item.mode} ${item.id} ${entry.stage}")
+        if options.flags { out.push_str(" ${flag_names(entry)}") }
+        out.push(9u8)
+        report_name(mut out,item.path,options.nul)
+    }
+    out
+}
+
+fn working_index(repo: Repository) -> IndexFile needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let path = "${repo.control}/index"
+    if !std.sys.Fs.exists(path)? { fail Invalid { why: "no staging index in this checkout" } }
+    let bytes = bounded(path,67108864)?
+    staging(bytes.view_of(),repo.width/2)?
+}
+
+fn index_at(index: IndexFile, path: str, stage: u64) -> Entry fails { Invalid } {
+    if !valid_path(path) || stage > 3 { fail Invalid { why: "choose a relative path and stage from 0 to 3" } }
+    for entry in index.entries {
+        if entry.item.path == path && entry.stage == stage { return entry.item }
+    }
+    fail Invalid { why: "stage $stage unavailable for ${display_path(path)}" }
+}
+
+fn stage_content(repo: Repository, index: IndexFile, path: str, stage: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let item = index_at(index,path,stage)?
+    if item.kind != "blob" { fail Invalid { why: "submodule pointer has no staged blob" } }
+    let obj = fetch(repo,item.id)?
+    if obj.kind != "blob" { fail Invalid { why: "index does not point to a blob" } }
+    obj.data
+}
+
+fn index_cli(command: str, path: str, first: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let stage = command == "stage-cat"
+    if path == "" || stage && first == "" || (std.sys.Env.arg(if stage { 4u64 } else { 5u64 }) ?? "") != "" {
+        fail Invalid { why: "use index REPO [--flags] [--unmerged] [-z] or stage-cat REPO PATH [STAGE]" }
+    }
+    let repo = open_repo(path)?
+    let index = working_index(repo)?
+    let bytes = if stage {
+        stage_content(repo,index,first,decimal(std.sys.Env.arg(3) ?? "0")?)?
+    } else {
+        index_rows(index,index_options([first,std.sys.Env.arg(3) ?? "",std.sys.Env.arg(4) ?? ""])?)
+    }
+    std.sys.Stdio.write_out(bytes.view_of())?
+}

@@ -86,3 +86,35 @@ test "unknown mandatory extensions and truncated indexes are explicit errors" {
         assert bad
     }
 }
+
+fn staging_fixture() -> IndexFile fails { Invalid } {
+    let v = stage_header(3,3)
+    stage_example(mut v,20,49155,16384,"a\tb")
+    stage_example(mut v,20,8193,0,"c")
+    stage_example(mut v,20,12289,0,"c")
+    finish_stage(mut v,20)
+    staging(v.view_of(),20)?
+}
+
+test "index listings quote unusual paths or use NUL framing" {
+    let index = staging_fixture()?
+    let rows = index_rows(index,index_options(["--flags"])?)
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    let id = branch_id()
+    assert text.starts_with("100644 $id 0 assume-valid,skip-worktree\t\"a\\tb\"\n")
+    let conflicts = index_rows(index,index_options(["--unmerged","-z"])?)
+    assert conflicts.len() == 104 && conflicts[51] == 0 && conflicts[103] == 0
+    assert conflicts[48] == '2' && conflicts[100] == '3'
+}
+
+test "an ambiguous conflict requires a specific stage" {
+    let index = staging_fixture()?
+    assert index_at(index,"a\tb",0)?.id == branch_id()
+    assert index_at(index,"c",3)?.mode == "100644"
+    for stage in [0u64,1u64,4u64] {
+        let missing = try { index_at(index,"c",stage)?; false } catch { Invalid { .. } => true }
+        assert missing
+    }
+    let unknown = try { index_options(["--raw"])?; false } catch { Invalid { .. } => true }
+    assert unknown
+}
