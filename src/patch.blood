@@ -1,0 +1,43 @@
+namespace lode
+
+fn patch_parts(change: Change) -> Vec<Change> {
+    if change.code != "T" { return [change] }
+    [
+        Change { code: "D", before: change.before, after: absent() },
+        Change { code: "A", before: absent(), after: change.after },
+    ]
+}
+
+fn patch_marker(name: str) -> str {
+    if name.contains(" ") && !name.starts_with("\"") { return "$name\t" }
+    name
+}
+
+fn patch(mut out: Vec<u8>, item: Change, diff: TextDiff, width: u64, context: u64) {
+    let a = item.before
+    let b = item.after
+    let old = if a.path == "" { b.path } else { a.path }
+    let fresh = if b.path == "" { a.path } else { b.path }
+    let left = display_path("a/$old")
+    let right = display_path("b/$fresh")
+    out.push_str("diff --git $left $right\n")
+    if item.code == "A" { out.push_str("new file mode ${b.mode}\n") }
+    else if item.code == "D" { out.push_str("deleted file mode ${a.mode}\n") }
+    else if a.mode != b.mode { out.push_str("old mode ${a.mode}\nnew mode ${b.mode}\n") }
+    if item.code.starts_with("R") {
+        let score = decimal(item.code[1..item.code.len()]) ?? 100u64
+        out.push_str("similarity index $score%\nrename from ${display_path(old)}\nrename to ${display_path(fresh)}\n")
+    }
+    if a.id == b.id { return }
+    let zero = std.text.repeat("0",width)
+    let from = if a.id == "" { zero } else { a.id }
+    let to = if b.id == "" { zero } else { b.id }
+    let mode = if a.mode == b.mode { " ${a.mode}" } else { "" }
+    out.push_str("index $from..$to$mode\n")
+    if a.id == "" { left = "/dev/null" }
+    if b.id == "" { right = "/dev/null" }
+    if diff.binary { out.push_str("Binary files $left and $right differ\n"); return }
+    if diff.edits.len() == 0 { return }
+    out.push_str("--- ${patch_marker(left)}\n+++ ${patch_marker(right)}\n")
+    unified(mut out,diff,context)
+}

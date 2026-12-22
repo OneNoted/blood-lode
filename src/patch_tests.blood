@@ -1,0 +1,33 @@
+namespace lode
+
+fn formatted(item: Change, diff: TextDiff) -> str {
+    let v: Vec<u8> = []
+    patch(mut v,item,diff,40,3)
+    std.text.from_utf8_slice(v.view_of()) ?? ""
+}
+
+test "a patch for a new file names the empty side correctly" {
+    let edit = by_path([],[blob("note",branch_id())])[0]
+    let text = formatted(edit,compare_text("","hello\n"))
+    assert text.starts_with("diff --git a/note b/note\nnew file mode 100644\nindex 000000")
+    assert text.ends_with("--- /dev/null\n+++ b/note\n@@ -0,0 +1 @@\n+hello\n")
+}
+
+test "a renamed executable has both mode and path headers without text hunks" {
+    let edit = exact_moves(by_path([blob("old",branch_id())],[file("new",branch_id(),"100755")]))[0]
+    let text = formatted(edit,TextDiff {})
+    assert text == "diff --git a/old b/new\nold mode 100644\nnew mode 100755\nsimilarity index 100%\nrename from old\nrename to new\n"
+}
+
+test "binary and empty patches do not invent text" {
+    let edit = by_path([blob("old",branch_id())],[])[0]
+    assert formatted(edit,TextDiff { binary: true }).ends_with("Binary files a/old and /dev/null differ\n")
+    assert !formatted(edit,TextDiff {}).contains("--- ")
+}
+
+test "a replacement has independent old and new object modes" {
+    let pair = by_path([blob("a",branch_id())],[file("a",tag_id(),"120000")])[0]
+    let split = patch_parts(pair)
+    assert split.len() == 2 && split[0].code == "D" && split[1].code == "A"
+    assert split[0].after.id == "" && split[1].before.id == ""
+}
