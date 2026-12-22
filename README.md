@@ -32,6 +32,7 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 
 | Command | Result |
 | --- | --- |
+| `packs REPO [objects]` | Pack identifiers, object counts and file sizes. Add objects for offsets, stored lengths and decimal CRC32 values |
 | `refs REPO` | Sorted object names and references, including HEAD when it exists |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
@@ -45,4 +46,4 @@ Paths after the colon are relative to the selected tree. `:README` starts at HEA
 
 The reader uses Blood and the bundled ZIP inflater. It never invokes Git, checks out a path, runs hooks or writes to repository files. The demo and independent tests use Git to construct fixtures under build/. Run `mise run oracle` to compare against Git on SHA-1 and SHA-256 repositories.
 
-This first release reads loose objects up to 16 MiB including the header. It checks zlib integrity and framing, trusting the object filename for identity. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 commits. Packfiles, alternate stores, shallow boundaries and Git files for linked worktrees are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
+Lode reads loose and [packed objects](docs/releases/v0.2.0.md) with a 16 MiB limit per inflated record. It checks zlib integrity, framing and packed record CRCs, trusting the object filename or pack index for identity. Run `mise run test-packs` for direct comparison with Git. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 commits. Version 1 pack indexes, alternate stores, shallow boundaries and Git files for linked worktrees are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
