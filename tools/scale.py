@@ -61,6 +61,24 @@ def measure(repo):
         ids = repo.git("ls-tree","-rz",tag).split(b"\0")[:-1]
         assert [x.split(b"\t")[0].split()[2].decode() for x in ids]==[report["bodies"][f["source"]]["id"] for f in release["files"]]
     print(f"{len(raw):,} bytes in {elapsed:.2f} s, 300 commits, 15 tags, 1,440 file versions matched Git")
+    path="src/area0/gauge0.blood"
+    start=perf_counter()
+    narrow=lode("catalog",repo.path,"HEAD","15","Network","--path",path)
+    elapsed=perf_counter()-start
+    selected=json.loads(narrow)
+    assert selected["total_commits"]==300 and len(selected["bodies"])==5
+    assert len(narrow)<len(raw)
+    ids=[c["id"] for r in selected["releases"] for c in r["commits"] if c["changes"]["files"]]
+    expected=repo.oid("log","--format=%H","--",path).splitlines()
+    assert ids==expected
+    history=lode("follow",repo.path,"HEAD",path,"--exact").decode().splitlines()
+    assert [row.split("\t")[0] for row in history]==expected
+    for full,part in zip(report["releases"],selected["releases"],strict=True):
+        assert [c["id"] for c in part["commits"]]==[c["id"] for c in full["commits"]]
+        assert [f["path"] for f in part["files"]]==[path]
+        exact=next(f for f in full["files"] if f["path"]==path)
+        assert selected["bodies"][part["files"][0]["source"]]==report["bodies"][exact["source"]]
+    print(f"{len(narrow):,} bytes in {elapsed:.2f} s for one path, {len(ids)} edits and all 300 graph nodes")
 
 
 if __name__=="__main__":
