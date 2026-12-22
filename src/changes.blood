@@ -62,6 +62,10 @@ fn change_rows(items: Vec<Change>, width: u64, raw: bool, nul: bool) -> Vec<u8> 
         }
         bytes.push_str(item.code)
         bytes.push(if nul { 0u8 } else { 9u8 })
+        if item.code.starts_with("R") {
+            if nul { report_name(mut bytes,item.before.path,true) }
+            else { bytes.push_str(display_path(item.before.path)); bytes.push(9u8) }
+        }
         report_name(mut bytes,changed_path(item),nul)
     }
     bytes

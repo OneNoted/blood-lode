@@ -1,6 +1,7 @@
 namespace lode
 
 struct ChangeOptions {
+    renames: bool = true,
     raw: bool = false,
     nul: bool = false,
 }
@@ -10,6 +11,7 @@ fn change_options(flags: Vec<str>) -> ChangeOptions fails { Invalid } {
     for flag in flags {
         if flag == "" { continue }
         if flag == "--raw" { options.raw = true }
+        else if flag == "--no-renames" { options.renames = false }
         else if flag == "-z" { options.nul = true }
         else { fail Invalid { why: "unexpected change option" } }
     }
@@ -18,10 +20,11 @@ fn change_options(flags: Vec<str>) -> ChangeOptions fails { Invalid } {
 
 fn changes_cli(path: str, left: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let right = std.sys.Env.arg(3) ?? ""
-    if path == "" || left == "" || right == "" || (std.sys.Env.arg(6) ?? "") != "" { fail Invalid { why: "usage: lode changes REPO OLD NEW [--raw] [-z]" } }
-    let options = change_options([std.sys.Env.arg(4) ?? "",std.sys.Env.arg(5) ?? ""])?
+    if path == "" || left == "" || right == "" || (std.sys.Env.arg(7) ?? "") != "" { fail Invalid { why: "usage: lode changes REPO OLD NEW [--raw] [-z] [--no-renames]" } }
+    let options = change_options([std.sys.Env.arg(4) ?? "",std.sys.Env.arg(5) ?? "",std.sys.Env.arg(6) ?? ""])?
     let repo = open_repo(path)?
     let items = changed_files(repo,selected_tree(repo,left)?,selected_tree(repo,right)?)?
+    if options.renames { items = exact_moves(items) }
     let output = change_rows(items,repo.width,options.raw,options.nul)
     std.sys.Stdio.write_out(output.view_of())?
 }

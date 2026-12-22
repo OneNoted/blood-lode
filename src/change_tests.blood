@@ -63,3 +63,23 @@ test "comparison output switches may be combined in either order" {
     let bad = try { change_options(["--unexpected"])?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "identical IDs pair once and favor the same basename" {
+    let id = branch_id()
+    let old = [blob("a/dry",id),blob("a/rain",id)]
+    let new = [blob("b/rain",id),blob("c/mist",id),blob("extra",id)]
+    let items = exact_moves(by_path(old,new))
+    assert items.len() == 3 && items[0].before.path == "a/rain" && items[1].before.path == "a/dry"
+    let bytes = change_rows(items,40,false,false)
+    assert (std.text.from_utf8_slice(bytes.view_of()) ?? "") == "R100\ta/rain\tb/rain\nR100\ta/dry\tc/mist\nA\textra\n"
+}
+
+test "renames permit executable mode changes but never pair a link and a file" {
+    let id = branch_id()
+    let old = [blob("source",id)]
+    let moved = exact_moves(by_path(old,[file("run",id,"100755")]))
+    assert moved.len() == 1 && moved[0].code == "R100" && moved[0].after.mode == "100755"
+    let link = exact_moves(by_path(old,[file("link",id,"120000")]))
+    assert link.len() == 2 && link[0].code == "A" && link[1].code == "D"
+    assert !change_options(["--no-renames"])?.renames
+}

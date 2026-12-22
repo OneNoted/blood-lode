@@ -1,0 +1,52 @@
+namespace lode
+
+fn basename(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len()-1]
+}
+
+fn rename_key(entry: Entry, named: bool) -> str {
+    let group = "${entry.mode[0..3]}:${entry.id}"
+    if named { "$group:${basename(entry.path)}" } else { group }
+}
+
+fn match_moves(items: Vec<Change>, named: bool, mut used: Vec<bool>, mut sources: Vec<u64>) {
+    let first: Map<str,u64> = Map.new()
+    let next: Vec<u64> = []
+    for i in 0..items.len() { next.push(items.len()) }
+    let i = items.len()
+    while i != 0 {
+        i -= 1
+        if items[i].code != "D" || used[i] { continue }
+        let key = rename_key(items[i].before,named)
+        next[i] = first.get(key) ?? items.len()
+        first.insert(key,i)
+    }
+    for j in 0..items.len() {
+        if items[j].code != "A" || sources[j] != items.len() { continue }
+        let key = rename_key(items[j].after,named)
+        let from = first.get(key) ?? continue
+        if from == items.len() { continue }
+        sources[j] = from
+        used[from] = true
+        first.insert(key,next[from])
+    }
+}
+
+fn exact_moves(items: Vec<Change>) -> Vec<Change> {
+    let used: Vec<bool> = []
+    let sources: Vec<u64> = []
+    for i in 0..items.len() {
+        used.push(false)
+        sources.push(items.len())
+    }
+    match_moves(items,true,mut used,mut sources)
+    match_moves(items,false,mut used,mut sources)
+    let out: Vec<Change> = []
+    for i in 0..items.len() {
+        if used[i] { continue }
+        if sources[i] == items.len() { out.push(items[i]); continue }
+        out.push(Change { code: "R100", before: items[sources[i]].before, after: items[i].after })
+    }
+    out
+}
