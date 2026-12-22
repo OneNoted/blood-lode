@@ -1,14 +1,15 @@
 namespace lode
 
-fn read_refs(repo: Repository, dir: str, depth: u64, mut refs: Map<str,str>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn read_refs(repo: Repository, root: str, dir: str, depth: u64, mut refs: Map<str,str>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if depth > 64 { fail Invalid { why: "too many nested reference directories" } }
-    for entry in std.sys.Fs.list("${repo.dir}/$dir")? {
+    for entry in std.sys.Fs.list("$root/$dir")? {
         let name = "$dir/${entry.name}"
         if !valid_ref(name) { continue }
-        let path = "${repo.dir}/$name"
+        if root == repo.dir && root != repo.control && local_refs(name) { continue }
+        let path = "$root/$name"
         let st = std.sys.Fs.stat(path)?
         if st.kind is .Dir {
-            read_refs(repo,name,depth+1,mut refs)?
+            read_refs(repo,root,name,depth+1,mut refs)?
         } else if st.kind is .File {
             refs.insert(name,ref_value(text_file(path,8192)?,repo.width)?)
         }
@@ -19,8 +20,13 @@ fn references(repo: Repository) -> Map<str,str> needs { std.sys.Fs } fails { Inv
     let path = "${repo.dir}/packed-refs"
     let raw = if std.sys.Fs.exists(path)? { text_file(path,8388608)? } else { "" }
     let refs = packed_refs(raw,repo.width)?
-    if directory("${repo.dir}/refs")? { read_refs(repo,"refs",0,mut refs)? }
-    refs.insert("HEAD",ref_value(text_file("${repo.dir}/HEAD",8192)?,repo.width)?)
+    if directory("${repo.dir}/refs")? { read_refs(repo,repo.dir,"refs",0,mut refs)? }
+    if repo.control != repo.dir {
+        for dir in ["refs/worktree","refs/bisect","refs/rewritten"] {
+            if directory("${repo.control}/$dir")? { read_refs(repo,repo.control,dir,0,mut refs)? }
+        }
+    }
+    refs.insert("HEAD",ref_value(text_file("${repo.control}/HEAD",8192)?,repo.width)?)
     refs
 }
 

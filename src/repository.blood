@@ -2,6 +2,7 @@ namespace lode
 
 struct Repository {
     dir: str,
+    control: str = "",
     width: u64,
     packs: Vec<Pack>,
     cuts: Map<str,bool>,
@@ -52,13 +53,14 @@ fn text_file(path: str, limit: u64) -> str needs { std.sys.Fs } fails { Invalid,
 }
 
 fn open_repo(path: str) -> Repository needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let dir = if directory("$path/.git")? { "$path/.git" } else { path }
-    if !directory("$dir/objects")? || !std.sys.Fs.exists("$dir/HEAD")? {
+    let control = control_directory(path)?
+    let dir = common_directory(control)?
+    if !directory("$dir/objects")? || !std.sys.Fs.exists("$control/HEAD")? {
         fail Invalid { why: "expected a repository root or bare Git directory" }
     }
     let config = if std.sys.Fs.exists("$dir/config")? { text_file("$dir/config",1048576)? } else { "" }
     let width = object_width(config)?
-    Repository { dir: dir, width: width, packs: find_packs(dir,width)?, cuts: read_shallow(dir,width)? }
+    Repository { dir: dir, control: control, width: width, packs: find_packs(dir,width)?, cuts: read_shallow(dir,width)? }
 }
 
 fn locate_record(repo: Repository, id: str) -> PackRecord needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

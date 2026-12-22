@@ -17,3 +17,23 @@ test "only full hexadecimal identifiers produce object paths" {
         assert rejected
     }
 }
+
+test "relative pointers are resolved from the directory containing each control file" {
+    assert pointer_path("repos/notes","gitdir: ../pool/west branch\n",true)? == "repos/notes/../pool/west branch"
+    assert pointer_path("pool/worktrees/west","../..\r\n",false)? == "pool/worktrees/west/../.."
+    assert pointer_path("ignored","gitdir: /store/notes\n",true)? == "/store/notes"
+    assert containing_dir("subdir/.git") == "subdir"
+    assert containing_dir(".git") == "." && containing_dir("/.git") == "/"
+}
+
+test "pointers reject extra lines, missing prefixes, empty and control paths" {
+    for raw in ["gitdir: ","gitdir:\\n","./pool","gitdir: store\nextra","gitdir: a\tb"] {
+        let rejected = try { pointer_path("base",raw,true)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "only Git worktree reference namespaces follow the local HEAD" {
+    for name in ["refs/bisect","refs/worktree","refs/rewritten"] { assert local_refs(name) }
+    for name in ["refs/heads","refs/tags","refs/worktrees","refs/bisect-data"] { assert !local_refs(name) }
+}
