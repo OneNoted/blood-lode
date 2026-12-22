@@ -1,0 +1,63 @@
+namespace lode
+
+struct Preview {
+    id: str,
+    status: str,
+    bytes: u64 = 0,
+    lines: u64 = 0,
+    redacted: u64 = 0,
+    text: str = "",
+}
+
+struct SourcePool {
+    rows: Vec<Preview> = [],
+    index: Map<str,u64> = Map.new(),
+    bytes: u64 = 0,
+    redacted: u64 = 0,
+    omitted: u64 = 0,
+}
+
+fn new_pool() -> SourcePool {
+    SourcePool { rows: [Preview { id: "", status: "empty" }] }
+}
+
+fn preview(id: str, data: [u8], remaining: u64) -> Preview fails { Invalid } {
+    let body = Preview { id: id, bytes: data.len(), status: "large" }
+    if data.len() > 524288 { return body }
+    let raw = try { contents(data)? } catch { Invalid { .. } => return body }
+    if raw.binary { body.status = "binary"; return body }
+    if data.len() > remaining { body.status = "capacity"; return body }
+    let filtered = share_text(raw.text)
+    if filtered.text.len() > remaining { body.status = "capacity"; return body }
+    body.status = "text"
+    body.text = filtered.text
+    body.redacted = filtered.removed
+    body.lines = lines_of(body.text).len()
+    body
+}
+
+fn remember_body(mut store: SourcePool, body: Preview) -> u64 {
+    let index = store.index.get(body.id) ?? 0u64
+    if index != 0 { return index }
+    let next = store.rows.len()
+    store.index.insert(body.id,next)
+    store.rows.push(body)
+    store.bytes += body.text.len()
+    store.redacted += body.redacted
+    if body.status != "text" { store.omitted += 1 }
+    next
+}
+
+fn source_index(repo: Repository, entry: Entry, mut store: SourcePool) -> u64 needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if entry.id == "" { return 0 }
+    let found = store.index.get(entry.id) ?? 0u64
+    if found != 0 { return found }
+    if store.rows.len() > 50000 { fail Invalid { why: "over 50000 distinct files, export fewer releases" } }
+    if entry.mode == "160000" {
+        return remember_body(mut store,Preview { id: entry.id, status: "gitlink" })
+    }
+    let obj = fetch(repo,entry.id)?
+    if obj.kind != "blob" { fail Invalid { why: "file must reference a blob" } }
+    let body = preview(entry.id,obj.data.view_of(),33554432-store.bytes)?
+    remember_body(mut store,body)
+}
