@@ -75,8 +75,8 @@ function overview() {
   document.title=report.title+" · "+label(r)+" · Lode"
   $("tabs").replaceChildren()
   modes.forEach((name,i)=>{
-    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code","tag"][i])
-    b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length,report.symbols[state.r].events.length][i])))
+    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code","tag","file"][i])
+    if (name!=="Notes") b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length,report.symbols[state.r].events.length][i])))
     if (name===state.tab) b.setAttribute("aria-current","page")
     $("tabs").append(b)
   })
@@ -88,6 +88,14 @@ function overview() {
   chart()
 }
 function filters() {
+  const notes=state.tab==="Notes"
+  $("index").classList.toggle("contents",notes)
+  document.querySelector(".filter").hidden=notes
+  if (notes) {
+    $("paths").setAttribute("aria-label","Release contents")
+    $("options").replaceChildren()
+    return notePaths()
+  }
   const kind=state.tab==="Commits" || state.tab==="Symbols"?state.tab:"Files"
   $("filter").placeholder="Filter "+kind.toLowerCase()
   $("paths").setAttribute("aria-label",kind)
@@ -223,4 +231,89 @@ function comparisonSummary() {
     for (const id of comparison.bases.slice(0,2)) base.append(copy(id))
   }
   panel.append(base)
+}
+function notePaths() {
+  const box=$("paths")
+  box.replaceChildren()
+  const card=report.notes[state.r]
+  const pack=card.package
+  if (pack.current.status==="found") {
+    const info=put("section","package")
+    info.append(put("h2","",pack.current.name))
+    const version=pack.current.version||"Unversioned"
+    info.append(put("strong","",version))
+    if (pack.prior.version && pack.change!=="same") {
+      info.append(put("small","",pack.change+" from "+pack.prior.version))
+    }
+    const deps=pack.current.dependencies
+    if (deps.length) {
+      info.append(put("h3","","Dependencies"),put("p","",deps.join(", ")))
+      for (const added of pack.added) info.append(put("p","plus","+ "+added))
+    }
+    for (const removed of pack.removed) info.append(put("p","minus","− "+removed))
+    const file=entry().files.findIndex(f=>f.path==="package.blood")
+    if (file!==-1) info.append(action("link","Manifest",()=>navigate(state.r,"Source",-1,file),"file"))
+    box.append(info)
+  }
+  if (card.origin==="commits") {
+    box.append(put("p","quiet","No matching release note. Showing commit subjects."))
+    return
+  }
+  box.append(action("noteSource","Read source",()=>navigate(state.r,"Source",-1,card.file,"diff",card.blocks[state.f]?.line||1),"code"))
+  for (const [i,block] of card.blocks.entries()) {
+    if (block.kind!=="heading") continue
+    const button=action("path chapter"+(i===state.f?" selected":""),block.text,()=>selectFile(i))
+    button.title=block.text
+    box.append(button)
+  }
+}
+function inlineText(node,text) {
+  const pieces=text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+  pieces.forEach((s,i)=>{
+    if (i%2===0) node.append(s)
+    else if (s.startsWith("`")) node.append(put("code","",s.slice(1,-1)))
+    else node.append(put("strong","",s.slice(2,-2)))
+  })
+}
+function showNotes() {
+  const card=report.notes[state.r]
+  const article=put("article","releaseNotes")
+  const content=put("div","bodyText")
+  article.append(content)
+  $("view").append(article)
+  if (card.package.mismatch) content.append(put("p","caution",card.package.tag+" differs from package version "+card.package.current.version+"."))
+  if (card.origin==="commits") {
+    content.append(put("h2","","Commits in "+label(entry())))
+    if (!entry().commits.length) content.append(put("p","","No unique commits in this view."))
+    entry().commits.forEach((c,i)=>{
+      const b=action("revision","",()=>openCommit(state.r,i),"commit")
+      const text=put("span","versionLabel",c.subject)
+      text.append(put("small","",stamp(c)+" · "+short(c.id)))
+      b.append(text)
+      content.append(b)
+    })
+    return
+  }
+  const link=action("link",entry().files[card.file].path,()=>navigate(state.r,"Source",-1,card.file,"diff",card.blocks[state.f]?.line||1),"file")
+  content.append(link)
+  const tags={heading:"h2",bullet:"li",ordered:"p",paragraph:"p",code:"pre",quote:"blockquote"}
+  let list,focus
+  card.blocks.forEach((block,i)=>{
+    const node=put(tags[block.kind]||"p",block.kind+" depth"+block.level)
+    if (block.kind==="code") node.textContent=block.text
+    else inlineText(node,block.text)
+    if (block.kind==="bullet") {
+      if (!list) {
+        list=put("ul")
+        content.append(list)
+      }
+      list.append(node)
+    } else {
+      list=null
+      content.append(node)
+    }
+    if (i===state.f) focus=node
+  })
+  if (card.limited) content.append(put("p","caution","This excerpt ends here. Open the source file to continue reading."))
+  if (state.f && focus) focus.scrollIntoView({block:"start"})
 }

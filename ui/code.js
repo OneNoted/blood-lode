@@ -172,6 +172,7 @@ function commitView(c) {
 function details() {
   const view=$("view")
   view.replaceChildren()
+  if (state.tab==="Notes") return showNotes()
   const file=items()[state.f]
   if (state.tab==="Symbols") {
     if (file) return reviewSymbol(file)

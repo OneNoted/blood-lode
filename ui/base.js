@@ -89,12 +89,13 @@ function copy(id) {
   b.title="Copy "+id
   return b
 }
-const modes = ["Changes","Commits","Source","Symbols"]
+const modes = ["Changes","Commits","Source","Symbols","Notes"]
 let state, language="", expanded=false
 const entry = () => releases[state.r]
 const commit = () => entry().commits[state.c]
 const scope = () => state.tab==="Changes" && commit() || entry()
 function items() {
+  if (state.tab==="Notes") return report.notes[state.r].blocks
   if (state.tab==="Source") return entry().files
   if (state.tab==="Commits") return entry().commits
   if (state.tab==="Symbols") return report.symbols[state.r].events
