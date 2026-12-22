@@ -40,3 +40,17 @@ test "malformed tree records cannot become paths" {
     let duplicate = try { tree_items(raw.view_of(),40)?; false } catch { Invalid { .. } => true }
     assert duplicate
 }
+
+test "tree lookups are exact and preserve spaces" {
+    let a = Entry { mode: "100644", kind: "blob", id: branch_id(), path: "a b" }
+    assert child([a],"a b")?.id == branch_id()
+    let miss = try { child([a],"a")?; false } catch { Invalid { .. } => true }
+    assert miss
+    let row = tree_rows([a],true)
+    assert row[row.len()-1] == 0
+}
+
+test "relative tree paths are not filesystem expressions" {
+    for name in ["a/b", "a/..x", "letter:two", "hello world"] { assert valid_path(name) }
+    for name in ["", "/a", "foo/", "foo//bar", "./x", "a/../b"] { assert !valid_path(name) }
+}
