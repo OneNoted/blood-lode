@@ -1,0 +1,88 @@
+namespace lode
+
+fn stage_header(version: u64, count: u64) -> Vec<u8> {
+    let v = std.text.to_bytes("DIRC")
+    be32(mut v,version)
+    be32(mut v,count)
+    v
+}
+
+fn stage_example(mut v: Vec<u8>, width: u64, flags: u64, extra: u64, path: str) {
+    let start = v.len()
+    for i in 0..10 { be32(mut v,if i == 6 { 33188u64 } else { 0u64 }) }
+    for i in 0..width { v.push(17u8) }
+    v.push((flags >> 8).to_u8())
+    v.push((flags&255).to_u8())
+    if flags&16384 != 0 {
+        v.push((extra >> 8).to_u8())
+        v.push((extra&255).to_u8())
+    }
+    if v[7] == 4 { v.push(if start == 12 { 0u8 } else { 1u8 }) }
+    v.push_str(path)
+    v.push(0u8)
+    if v[7] != 4 {
+        while (v.len()-start)%8 != 0 { v.push(0u8) }
+    }
+}
+
+fn finish_stage(mut v: Vec<u8>, bytes: u64) {
+    for i in 0..bytes { v.push(0u8) }
+}
+
+test "all supported staging formats retain ordered three-way conflict entries" {
+    for version in [2u64,3u64,4u64] {
+        for bytes in [20u64,32u64] {
+            let v = stage_header(version,3)
+            for i in 1..4 { stage_example(mut v,bytes,i*4096+1,0,"a") }
+            v.push_str("TREE")
+            be32(mut v,4)
+            v.push_str("body")
+            finish_stage(mut v,bytes)
+            let index = staging(v.view_of(),bytes)?
+            assert index.version == version && index.entries.len() == 3 && index.extensions[0] == "TREE"
+            assert index.entries[1].item.id.len() == bytes*2 && index.entries[2].stage == 3
+            assert index.entries[0].item.mode == "100644"
+        }
+    }
+}
+
+test "version three retains the extended entry flags" {
+    let v = stage_header(3,2)
+    stage_example(mut v,20,49153,16384,"a")
+    stage_example(mut v,20,16385,8192,"b")
+    finish_stage(mut v,20)
+    let index = staging(v.view_of(),20)?
+    assert index.entries[0].valid && index.entries[0].skip && !index.entries[0].intent
+    assert index.entries[1].intent && !index.entries[1].valid
+}
+
+test "invalid staging order and incompatible flags fail closed" {
+    for i in 0..5 {
+        let v = stage_header(2,2)
+        stage_example(mut v,20,if i == 0 { 16385u64 } else { 1u64 },0,"b")
+        let name = if i == 1 { "a" } else if i == 0 || i == 4 { "c" } else { "b" }
+        stage_example(mut v,20,if i == 2 { 4097u64 } else { 1u64 },0,name)
+        if i == 4 { v[39] = 0u8 }
+        finish_stage(mut v,20)
+        let bad = try { staging(v.view_of(),20)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
+
+test "unknown mandatory extensions and truncated indexes are explicit errors" {
+    for name in ["link","sdir","test","TREE"] {
+        let v = stage_header(2,0)
+        v.push_str(name)
+        be32(mut v,if name == "TREE" { 100u64 } else { 0u64 })
+        finish_stage(mut v,20)
+        let bad = try { staging(v.view_of(),20)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+    let raw = stage_header(2,1)
+    stage_example(mut raw,20,1,0,"a")
+    finish_stage(mut raw,20)
+    for stop in 0..raw.len() {
+        let bad = try { staging(raw[0..stop],20)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
