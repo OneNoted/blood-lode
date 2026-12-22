@@ -32,6 +32,8 @@ Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v
 
 **Compare lines side by side.** Choose Split in Changes. Follow a line number into the original file or open the hunk menu to jump between edits. For [terminal word comparisons](docs/releases/v0.13.0.md), try `mise run run -- word-diff build/cloudbank v0.7.0 v0.8.0 src/chart.blood`.
 
+**Find the first containing release.** Try `mise run run -- trace build/cloudbank daily-chart` or follow a patch’s Details link to see its integration path. The [tag guide](docs/releases/v0.14.0.md) covers distance, containment and first-parent views.
+
 ## Walk a small history
 
 ```sh
@@ -104,6 +106,10 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | --- | --- |
 | `packs REPO [objects]` | Pack identifiers, object counts and file sizes. Add objects for offsets, stored lengths and decimal CRC32 values |
 | `refs REPO` | Sorted object names and references, including HEAD when it exists |
+| `tags REPO [--annotated]` | Peeled target ID and type, tag kind, outer timestamp and subject |
+| `describe REPO [REV] [--tags] [--first-parent] [--long] [--always] [--exact-match] [--abbrev=N]` | Nearest eligible tag, commit distance and unique suffix |
+| `contains REPO REV [--tags\|--branches] [--first-parent]` | Sorted full refs containing a commit |
+| `trace REPO REV [TIP] [--json]` | Earliest integration, release and ancestry expression |
 | `rev REPO REV[:PATH]` | Resolve a ref, ancestry expression, full name, unique prefix or path to a full ID |
 | `graph REPO [REV [COUNT]]` | Labeled Unicode graph over the same revisions and ranges as walk |
 | `review REPO LEFT RIGHT [TITLE] [--merge-base] [--json]` | Offline comparison of two snapshots and their unique commits |
