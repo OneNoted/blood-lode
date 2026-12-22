@@ -1,0 +1,43 @@
+namespace lode
+
+fn hello() -> Vec<u8> {
+    [120,1,75,202,201,79,82,48,99,200,72,205,201,201,231,2,0,29,197,4,20]
+}
+
+test "a Git loose blob includes the final newline" {
+    let source = hello()
+    let item = loose(source.view_of())?
+    assert item.kind == "blob" && item.data.len() == 6
+    assert (std.text.from_utf8_slice(item.data.view_of()) ?? "") == "hello\n"
+}
+
+test "binary and zero-length bodies stay intact" {
+    let raw: Vec<u8> = [120,1,75,202,201,79,82,48,102,96,248,255,15,0,18,139,3,240]
+    let item = loose(raw.view_of())?
+    assert item.data.len() == 3 && item.data[0] == 0 && item.data[1] == 255 && item.data[2] == 254
+    let tree: Vec<u8> = [120,1,43,41,74,77,85,48,96,0,0,10,44,2,1]
+    let empty = loose(tree.view_of())?
+    assert empty.data.len() == 0 && empty.kind == "tree"
+}
+
+test "loose stream failures are reported before returning any payload" {
+    let source = hello()
+    for i in [0u64,1u64,2u64,20u64] {
+        let broken = source
+        broken[i] ^= 1u8
+        let rejected = try { loose(broken.view_of())?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+    let short: Vec<u8> = [120,1,75,202,201,79,82,48,101,72,73,44,73,4,0,21,138,3,143]
+    let wrong = try { loose(short.view_of())?; false } catch { Invalid { why } => why.contains("size") }
+    assert wrong
+}
+
+test "the object header only accepts known types and canonical counts" {
+    for h in ["bogus 0","tree 00","tag x","tree","blob 1","commit  0"] {
+        let bytes = std.text.to_bytes(h)
+        bytes.push(0u8)
+        let rejected = try { unpacked(bytes.view_of())?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

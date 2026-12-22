@@ -1,0 +1,41 @@
+namespace lode
+
+fn bounded(path: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let st = std.sys.Fs.stat(path)?
+    if !(st.kind is .File) || st.len > limit { fail Invalid { why: "expected a regular file up to $limit bytes" } }
+    std.sys.Fs.read(path)?
+}
+
+fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let bytes = std.text.to_bytes(text)
+    std.sys.Stdio.write_out(bytes.view_of())?
+}
+
+fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let command = std.sys.Env.arg(0) ?? "--help"
+    if command == "--help" || command == "-h" {
+        out("lode loose FILE [body]\n")?
+        return
+    }
+    let path = std.sys.Env.arg(1) ?? ""
+    let mode = std.sys.Env.arg(2) ?? ""
+    if command != "loose" || path == "" || (mode != "" && mode != "body") || (std.sys.Env.arg(3) ?? "") != "" {
+        fail Invalid { why: "usage: lode loose FILE [body]" }
+    }
+    let bytes = bounded(path,17825792)?
+    let item = loose(bytes.view_of())?
+    if mode == "body" { std.sys.Stdio.write_out(item.data.view_of())? }
+    else { out("${item.kind} ${item.data.len()}\n")? }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemStdio } {
+        try {
+            dispatch()?
+            0u8
+        } catch {
+            Invalid { why } => { std.sys.Stdio.eprintln("lode: $why"); 2u8 },
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("lode: $path: $kind"); 2u8 },
+        }
+    }
+}
