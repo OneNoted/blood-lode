@@ -37,3 +37,17 @@ test "overlapping ancestry belongs to the earliest first-parent release" {
     assert groups[0].members.len() == 2 && groups[1].members.len() == 2
     assert groups[3].members.len() == 1
 }
+
+test "release ledger includes all names and an explicit untagged row" {
+    let graph = topology(diamond())?
+    let groups = intervals(graph,"tip",diamond_tags())?
+    let timeline = Timeline { graph: graph, groups: groups, labels: diamond_tags() }
+    let bytes = ledger(timeline)?
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text == "tip\tmerge\t200\t1\t-\nmerge\twest\t100\t2\tv2\nwest\troot\t300\t1\tone v1\nroot\t-\t600\t1\tv0\n"
+}
+
+test "command overview includes history and object inspection" {
+    let text = usage()
+    assert text.contains("releases REPO [REV]") && text.contains("cat REPO REV[:PATH]")
+}
