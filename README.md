@@ -13,6 +13,15 @@ mise run test
 mise run run -- --help
 ```
 
+## Explore offline
+
+```sh
+mise run rainfall
+mise run explore -- build/rainfall HEAD 4 Rainfall > build/rainfall.html
+```
+
+Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v0.7.0.md), select a commit, compare both versions of a file and search with /. Create the fixture just once. Substitute a trusted public repository for `build/rainfall` to make your own single-file report. Review the export before sharing, including historical source. Run `mise run test-explore` for an optional headless Chromium check.
+
 ## Walk a small history
 
 ```sh
@@ -50,7 +59,6 @@ mise run run -- diff build/station v1 v2 "daily notes"
 ## Follow a file
 
 ```sh
-mise run rainfall
 mise run run -- follow build/rainfall HEAD src/gauge.blood
 mise run run -- blame build/rainfall HEAD src/gauge.blood 3 8
 mise run run -- diff build/rainfall v2 v3 --similar
@@ -85,6 +93,7 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `follow REPO REV PATH [--exact]` | First-parent changes affecting a file, following renames |
 | `blame REPO REV PATH [FIRST LAST] [--exact]` | Introducing commit, original line, final line, original path and source |
 | `releases REPO [REV]` | First-parent tag boundaries, bases, dates, new commit counts and names |
+| `explore REPO [REV [COUNT [TITLE]]]` | Offline HTML explorer with releases, commits, patches and source |
 | `catalog REPO [REV [COUNT [TITLE]]]` | Portable release JSON with deduplicated and filtered source |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
