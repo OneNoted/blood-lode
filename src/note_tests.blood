@@ -80,3 +80,32 @@ test "unknown versions do not select a nearby changelog entry" {
     group.files = [documentation_file("CHANGELOG.md",id)]
     assert release_cards([group],store.rows)[0].origin == "commits"
 }
+
+test "release dates use the UTC calendar at leap and century boundaries" {
+    assert utc_day(0) == "1970-01-01"
+    assert utc_day(951782400) == "2000-02-29"
+    assert utc_day(4107542400) == "2100-03-01"
+    assert utc_day(253402300799) == "9999-12-31"
+    assert utc_day(253402300800) == "unknown date"
+}
+
+test "rendered notes cannot introduce links, HTML or raw headings" {
+    let source = "# <tag> & ![img](link)\n\n~~~\n  code\n# literal\n~~~\n"
+    let bytes: Vec<u8> = []
+    for block in note_blocks(source) { markdown_block(mut bytes,block) }
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("### &lt;tag&gt; &amp; !\\[img\\](link)")
+    assert text.contains("      code\n    # literal\n")
+    assert !text.contains("<tag>") && !text.contains("![img]")
+}
+
+test "a missing document uses commit subjects, with one heading per release" {
+    let first = publication("a",[1])
+    first.tags = ["v1.0.0"]
+    first.commits[0].subject = "Track <rain>"
+    let report = Catalog { title: "Rain", tip: "a", total_releases: 1, total_commits: 1, shallow: false, releases: [first] }
+    report.notes = release_cards(report.releases,new_pool().rows)
+    let result = markdown_history(report)
+    assert result.contains("## v1.0.0 · 1970-01-01")
+    assert result.contains("Track &lt;rain&gt;")
+}

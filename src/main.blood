@@ -46,7 +46,7 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
         std.sys.Stdio.write_out(rows.view_of())?
         return
     }
-    if command == "catalog" || command == "explore" {
+    if command == "catalog" || command == "explore" || command == "changelog" {
         export_cli(command,path,mode)?
         return
     }

@@ -87,6 +87,7 @@ fn export_cli(command: str, path: str, name: str) needs { std.sys.Env, std.sys.F
     if path == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO [REV [COUNT [TITLE]]]" } }
     let rev = if name == "" { "HEAD" } else { name }
     let catalog = build_catalog(open_repo(path)?,rev,count,title)?
+    if command == "changelog" { out(markdown_history(catalog))?; return }
     let json = std.json.encode(catalog)
     if command == "explore" { out(explorer(json)?)? } else { out(json)? }
 }

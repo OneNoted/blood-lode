@@ -1,0 +1,97 @@
+namespace lode
+
+fn leap(year: u64) -> bool {
+    year%4 == 0 && (year%100 != 0 || year%400 == 0)
+}
+
+fn two_digits(n: u64) -> str {
+    if n < 10 { "0$n" } else { "$n" }
+}
+
+fn utc_day(timestamp: u64) -> str {
+    if timestamp >= 253402300800 { return "unknown date" }
+    let days = timestamp/86400
+    let year = 1970+(days/146097)*400
+    days %= 146097
+    while true {
+        let span = if leap(year) { 366u64 } else { 365u64 }
+        if days < span { break }
+        days -= span
+        year += 1
+    }
+    let months: Vec<u64> = [31,28,31,30,31,30,31,31,30,31,30,31]
+    if leap(year) { months[1] = 29 }
+    let month = 0u64
+    while days >= months[month] { days -= months[month]; month += 1 }
+    "$year-${two_digits(month+1)}-${two_digits(days+1)}"
+}
+
+fn prose(text: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '<' { out.push_str("&lt;") }
+        else if c == '>' { out.push_str("&gt;") }
+        else if c == '&' { out.push_str("&amp;") }
+        else if c < 32 || c == 127 { out.push(32u8) }
+        else {
+            if c == '[' || c == ']' || c == 92 || c == 96 || c == '#' || c == '*' || c == '_' || c == '~' || c == '|' { out.push(92u8) }
+            out.push(c)
+        }
+    }
+    std.text.from_utf8_slice(out.view_of()) ?? ""
+}
+
+fn markdown_block(mut bytes: Vec<u8>, block: NoteBlock) {
+    if block.kind == "code" {
+        for line in block.text.split("\n") { bytes.push_str("    ${single_line(line)}\n") }
+        bytes.push(10u8)
+        return
+    }
+    if block.kind == "bullet" { bytes.push_str("- ") }
+    if block.kind == "quote" { bytes.push_str("> ") }
+    if block.kind == "heading" {
+        let level = if block.level > 4 { 6u64 } else { block.level+2 }
+        bytes.push_str("${std.text.repeat("#",level)} ")
+    }
+    bytes.push_str("${prose(block.text)}\n\n")
+}
+
+fn markdown_release(mut bytes: Vec<u8>, group: Edition, card: ReleaseCard) {
+    bytes.push_str("## ")
+    if group.tags.len() == 0 { bytes.push_str("Unreleased") }
+    for i in 0..group.tags.len() {
+        if i > 0 { bytes.push_str(" · ") }
+        bytes.push_str(prose(group.tags[i]))
+    }
+    bytes.push_str(" · ${utc_day(group.time)}\n\n")
+    let info = card.package
+    if info.current.status == "found" {
+        bytes.push_str("**${prose(info.current.name)}** ${prose(info.current.version)}")
+        if info.change != "unknown" { bytes.push_str(" (${info.change})") }
+        if info.mismatch { bytes.push_str(" · Tag differs from manifest") }
+        bytes.push_str("\n\n")
+    }
+    let totals = group.changes
+    bytes.push_str("Commits ${group.commits.len()} · Files changed ${totals.files.len()} · +${totals.added} −${totals.removed}")
+    if totals.unavailable > 0 { bytes.push_str(" · ${totals.unavailable} uncounted") }
+    bytes.push_str("\n\n")
+    if card.origin == "commits" {
+        for commit in group.commits {
+            let hash = if commit.id.len() > 12 { commit.id[0..12] } else { commit.id }
+            bytes.push_str("- $hash ${prose(commit.subject)}\n")
+        }
+        bytes.push(10u8)
+    } else {
+        for block in card.blocks { markdown_block(mut bytes,block) }
+        if card.limited { bytes.push_str("Read the source for the full release note.\n\n") }
+    }
+}
+
+fn markdown_history(report: Catalog) -> str {
+    let bytes = std.text.to_bytes("# ${prose(report.title)}\n\n")
+    for i in 0..report.releases.len() {
+        markdown_release(mut bytes,report.releases[i],report.notes[i])
+    }
+    std.text.from_utf8_slice(bytes.view_of()) ?? ""
+}
