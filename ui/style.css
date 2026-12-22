@@ -238,3 +238,24 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .credit { font-size:10px; padding:0 3px; width:10ch }
   .meta .jump { font-size:11px }
 }
+.status { width:auto; padding:0 4px; min-width:20px }
+.symbolLink { display:flex; text-align:left; justify-content:start; white-space:normal; width:100%; margin-top:14px; padding:7px 4px; gap:9px; color:var(--violet) }
+.symbolLink .filePath { color:var(--ink); font-size:12px }
+.fragment { overflow:auto; max-height:40dvh; border:1px solid var(--rule); border-radius:6px; padding-bottom:6px }
+.fragment+.link { margin:5px 0; font:12px var(--sans) }
+.coverage { font-size:12px; color:var(--muted) }
+.outline { color:var(--violet); font-size:12px; border:1px solid var(--rule); border-radius:4px; max-width:180px; padding:3px; background:var(--paper) }
+#searchScopes { display:flex; align-items:center; gap:6px; padding:8px 14px; background:var(--base) }
+#searchLabel { order:1; margin-left:auto; color:var(--muted); white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.scope { font-size:12px; padding:4px 7px }
+@media(max-width:740px) {
+  #tabs { gap:10px; padding:0 10px }
+  .tab { gap:4px; font-size:12px }
+  .tab svg { display:none }
+  .outline { max-width:122px }
+  .scope { font-size:11px; padding:4px }
+}
+@media(max-width:460px) {
+  .tab .badge { display:none }
+  .meta { gap:7px }
+}

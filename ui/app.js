@@ -7,6 +7,9 @@ function find() {
   const box=$("matches")
   box.replaceChildren()
   const q=$("search").value.trim().toLowerCase()
+  const scope=q.startsWith("@")?1:q.startsWith(":")?2:0
+  document.querySelectorAll(".scope").forEach((b,i)=>b.classList.toggle("chosen",i===scope))
+  $("searchLabel").textContent=scope?label(entry()):"All releases"
   function result(type,title,extra,run) {
     const b=action("match","",()=>{
       $("searchBox").close()
@@ -15,7 +18,37 @@ function find() {
     b.append(put("span","matchTitle",title),put("small","",extra))
     box.append(b)
   }
-  for (let i=0;i<releases.length;i++) {
+  if (q.startsWith("@") || q.startsWith(":")) {
+    const query=q.slice(1).trim()
+    const files=entry().files
+    const seen=new Set()
+    for (let i=0;i<files.length && box.childElementCount<100;i++) {
+      const f=files[i]
+      if (q.startsWith("@")) {
+        if (f.lang!=="Blood") continue
+        for (const d of report.outlines[f.source].items) {
+          if (!d.name.toLowerCase().includes(query)) continue
+          result("code",d.kind+" "+d.name,f.path+" · "+d.line,()=>navigate(state.r,"Source",-1,i,"diff",d.line))
+          if (box.childElementCount>=100) break
+        }
+      } else {
+        if (!query) break
+        const body=bodies[f.source]
+        if (seen.has(f.source)) continue
+        if (!body.text.toLowerCase().includes(query)) {
+          seen.add(f.source)
+          continue
+        }
+        const text=lines(body)
+        for (let j=0;j<text.length && box.childElementCount<100;j++) {
+          const at=text[j].toLowerCase().indexOf(query)
+          if (at<0) continue
+          const part=text[j].slice(Math.max(0,at-45),at+95).trim()
+          result("file",part,f.path+" · "+(j+1),()=>navigate(state.r,"Source",-1,i,"diff",j+1))
+        }
+      }
+    }
+  } else for (let i=0;i<releases.length;i++) {
     const r=releases[i]
     if ([label(r),r.subject,r.id].join(" ").toLowerCase().includes(q)) result("tag",label(r)+" · "+r.subject,stamp(r),()=>navigate(i))
     if (!q) continue
@@ -30,10 +63,10 @@ function find() {
     if (box.childElementCount>=100) break
   }
   if (box.childElementCount>=100) box.append(put("p","quiet","Showing the first 100 matches. Type more to narrow the results."))
-  if (!box.childElementCount) box.append(put("p","quiet","No matching releases, commits or files."))
+  if (!box.childElementCount) box.append(put("p","quiet",q===":"?"Type a source fragment after the colon.":"No matches."))
 }
-function search() {
-  $("search").value=""
+function search(prefix="") {
+  $("search").value=prefix
   find()
   $("searchBox").showModal()
   $("search").focus()
@@ -76,7 +109,15 @@ $("theme").onclick=()=>{
   $("theme").setAttribute("aria-pressed",String(dark))
 }
 $("info").onclick=$("offline").onclick=about
-$("find").onclick=search
+$("find").onclick=()=>search()
+for (const [prefix,name] of [["","History"],["@","@ Symbols"],[":",": Source text"]]) {
+  const b=action("scope",name,()=>{
+    $("search").value=prefix+$("search").value.replace(/^[@:]/,"")
+    find()
+    $("search").focus()
+  })
+  $("searchScopes").append(b)
+}
 $("search").oninput=find
 $("filter").oninput=()=>paths()
 document.querySelectorAll(".close").forEach(b=>{

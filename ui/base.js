@@ -80,12 +80,17 @@ function copy(id) {
   b.title="Copy "+id
   return b
 }
-const modes = ["Changes","Commits","Source"]
+const modes = ["Changes","Commits","Source","Symbols"]
 let state, language="", expanded=false
 const entry = () => releases[state.r]
 const commit = () => entry().commits[state.c]
 const scope = () => state.tab==="Changes" && commit() || entry()
-const items = () => state.tab==="Source" ? entry().files : state.tab==="Commits" ? entry().commits : scope().changes.files
+function items() {
+  if (state.tab==="Source") return entry().files
+  if (state.tab==="Commits") return entry().commits
+  if (state.tab==="Symbols") return report.symbols[state.r].events
+  return scope().changes.files
+}
 function navigate(r,tab="Changes",c=-1,f=0,side="diff",line=0) {
   const hash="#"+[r,tab,c,f,side,line].join("/")
   if (location.hash===hash) draw()

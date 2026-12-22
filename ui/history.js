@@ -74,17 +74,17 @@ function overview() {
   document.title=report.title+" · "+label(r)+" · Lode"
   $("tabs").replaceChildren()
   modes.forEach((name,i)=>{
-    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code"][i])
-    b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length][i])))
+    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code","tag"][i])
+    b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length,report.symbols[state.r].events.length][i])))
     if (name===state.tab) b.setAttribute("aria-current","page")
     $("tabs").append(b)
   })
   chart()
 }
 function filters() {
-  const commits=state.tab==="Commits"
-  $("filter").placeholder=commits?"Filter commits":"Filter files"
-  $("paths").setAttribute("aria-label",commits?"Commits":"Files")
+  const kind=state.tab==="Commits" || state.tab==="Symbols"?state.tab:"Files"
+  $("filter").placeholder="Filter "+kind.toLowerCase()
+  $("paths").setAttribute("aria-label",kind)
   const opts=$("options")
   opts.replaceChildren()
   if (state.tab==="Source" && entry().languages.length>1) {
@@ -115,11 +115,15 @@ function paths(scroll=false) {
   const q=$("filter").value.trim().toLowerCase()
   items().forEach((item,i)=>{
     if (language && language!==item.lang) return
-    const key=[item.path,item.prior,item.subject,item.id].join(" ")
+    const key=[item.path,item.prior,item.subject,item.id,item.kind,item.name].join(" ")
     if (!key.toLowerCase().includes(q)) return
     const b=action("path"+(i===state.f?" selected":""),"",()=>selectFile(i))
     if (state.tab==="Source") b.append(icon("file"),fileName(item))
-    else if (state.tab==="Commits") {
+    else if (state.tab==="Symbols") {
+      const title=put("span","filename",item.name)
+      title.append(put("small","",item.kind+" · "+eventNames[item.code]))
+      b.append(put("span","status "+item.code[0],item.code),title)
+    } else if (state.tab==="Commits") {
       const title=put("span","filename",item.subject)
       title.append(put("small","",short(item.id)+" · "+stamp(item,false)))
       b.append(icon("commit"),title)

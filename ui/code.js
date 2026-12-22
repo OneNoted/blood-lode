@@ -176,6 +176,12 @@ function details() {
   const view=$("view")
   view.replaceChildren()
   const file=items()[state.f]
+  if (state.tab==="Symbols") {
+    if (file) return reviewSymbol(file)
+    const skipped=report.symbols[state.r].skipped
+    view.append(put("p","quiet","No Blood declaration changes recorded for this release."+(skipped?" "+unit(skipped,"file")+" skipped.":"")))
+    return
+  }
   if (!file) {
     view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":"No entries in this snapshot."))
     return
@@ -207,8 +213,8 @@ function details() {
   }
   if (isChange && state.side==="diff") {
     meta.append(put('span','',file.lang))
-    if (file.prior_mode && file.mode && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
-    else meta.append(file.mode||file.prior_mode)
+    if (file.from && file.to && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
+    else meta.append(file.to?file.mode:file.prior_mode)
     meta.append(volume(file))
     if (file.hunks.length) return showCode(changes(file))
     view.append(put("p","quiet",unavailable[file.status]||"No changed lines available."))
@@ -218,6 +224,7 @@ function details() {
     if (b.lines) meta.append(put("span","",unit(b.lines,"line")))
     if (b.redacted) meta.append(unit(b.redacted,"line")+" redacted")
     if (b.id) meta.append(copy(b.id))
+    if (!isChange) outlinePicker(meta,file)
     if (!isChange && state.side==="history") return showVersions()
     if (b.text) return showCode(source(b,file.lang))
     view.append(put("p","quiet",unavailable[b.status]||"Empty file."))
@@ -232,4 +239,52 @@ function focusFile() {
     b.title=expanded?"Exit focus":"Focus file"
     b.setAttribute("aria-label",b.title)
   }
+}
+const eventNames={A:"Added",D:"Removed",M:"Body changed",S:"Signature changed",R:"Moved",RM:"Moved and edited",RS:"Moved and redefined"}
+function reviewSymbol(event) {
+  const panel=put("article","commitView")
+  const skipped=report.symbols[state.r].skipped
+  panel.append(put("h2","",event.name))
+  const header=put("div","parents")
+  header.append(put("span","status "+event.code[0],event.code),event.kind+" · "+eventNames[event.code])
+  panel.append(header)
+  if (skipped) panel.append(put("p","coverage",unit(skipped,"file")+" skipped because an outline was unavailable."))
+  for (const before of [true,false]) {
+    const start=before?event.old_line:event.new_line
+    if (!start) continue
+    const index=before?event.before:event.after
+    const file=entry().changes.files[index]
+    const path=before?file.prior:file.path
+    const id=before?file.from:file.to
+    const d=report.outlines[id].items.find(d=>d.line===start && d.name===event.name)
+    const stop=d?.last||start
+    const go=()=>navigate(state.r,"Changes",-1,index,before?"before":"after",start)
+    const title=action("symbolLink","",go,"file")
+    title.append(put("span","",before?"Before":"After"),put("strong","filePath",path+" · "+start+"–"+stop))
+    panel.append(title)
+    const pane=put("div","fragment")
+    const code=put("div","listing")
+    const text=lines(bodies[id])
+    for (let n=start;n<=Math.min(start+79,stop);n++) code.append(line(null,n,text[n-1],"plain",file.lang))
+    pane.append(code)
+    panel.append(pane)
+    if (stop-start>=80) panel.append(action("link","Open full declaration",go))
+    panel.append(action("link","View file patch",()=>navigate(state.r,"Changes",-1,index)))
+  }
+  $("view").append(panel)
+}
+function outlinePicker(meta,file) {
+  const index=report.outlines[file.source]
+  if (file.lang!=="Blood" || !index?.items.length) return
+  const picker=put("select","outline")
+  picker.setAttribute("aria-label","Jump to definition")
+  picker.add(new Option(unit(index.items.length,"symbol"),""))
+  for (const d of index.items) {
+    const option=new Option(d.kind+" "+d.name+" · "+d.line,d.line)
+    option.title=d.signature
+    option.selected=d.line===state.line
+    picker.add(option)
+  }
+  picker.onchange=()=>navigate(state.r,state.tab,-1,state.f,state.side==="blame"?"blame":"diff",Number(picker.value))
+  meta.append(picker)
 }
