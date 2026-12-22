@@ -28,3 +28,55 @@ test "unknown markup and unfinished code remain visible as text" {
     let selected = changelog_section(blocks,["v2.0.0"])
     assert selected.len() == 2 && selected[1].kind == "code" && selected[1].text == "## example"
 }
+
+fn documentation_file(path: str, id: u64) -> FileView {
+    FileView { path: path, source: id, mode: "100644", lang: "Markdown" }
+}
+
+test "release-specific pages take precedence over a shared changelog" {
+    let store = new_pool()
+    let a = stored(mut store,"a","# Change log\n## 1.0.0\nFallback\n")?
+    let b = stored(mut store,"b","# New gauge\nuser@example.invalid\n")?
+    let group = publication("v1",[])
+    group.tags = ["alias","v1.0.0"]
+    group.files = [documentation_file("CHANGELOG.md",a),documentation_file("docs/releases/v1.0.0.md",b)]
+    let card = release_cards([group],store.rows)[0]
+    assert card.origin == "document" && card.file == 1
+    assert card.blocks[1].text == "[redacted]" && card.blocks[1].line == 2
+    group.files[1].mode = "120000"
+    let fallback = release_cards([group],store.rows)[0]
+    assert fallback.origin == "changelog" && fallback.file == 0 && fallback.blocks[0].line == 2
+}
+
+test "untagged snapshots select Unreleased rather than the previous package version" {
+    let store = new_pool()
+    let id = stored(mut store,"package","Package { name: \"rain\", version: \"1.0.0\" }")?
+    let a = stored(mut store,"changed","## Unreleased\nWorking\n## 1.0.0\nOld\n")?
+    let b = stored(mut store,"prior","# Old\n")?
+    let group = one_path("tip","v1",[],"package.blood",id)
+    group.files.push(documentation_file("CHANGELOG.md",a))
+    group.files.push(documentation_file("docs/releases/v1.0.0.md",b))
+    let card = release_cards([group],store.rows)[0]
+    assert card.origin == "changelog" && card.blocks[1].text == "Working"
+}
+
+test "release note size limits preserve the reference to the original file" {
+    let store = new_pool()
+    let id = stored(mut store,"a","# First\n\nLonger than budget\n")?
+    let group = publication("v1",[])
+    group.tags = ["v1"]
+    group.files = [documentation_file("releases/v1.md",id)]
+    let remaining = 6u64
+    let card = release_card(group,store.rows,mut remaining)
+    assert card.limited && card.origin == "document" && card.blocks.len() == 1
+    assert card.file == 0 && remaining == 1
+}
+
+test "unknown versions do not select a nearby changelog entry" {
+    let store = new_pool()
+    let id = stored(mut store,"a","## 1.0.0\nHistorical information\n")?
+    let group = publication("v1",[])
+    group.tags = ["v1.0.1"]
+    group.files = [documentation_file("CHANGELOG.md",id)]
+    assert release_cards([group],store.rows)[0].origin == "commits"
+}

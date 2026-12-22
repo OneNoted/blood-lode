@@ -74,6 +74,7 @@ fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, c
     let guide = source_guide(result.releases,pool.rows)
     result.outlines = guide.outlines
     result.symbols = guide.reviews
+    result.notes = release_cards(result.releases,pool.rows)
     result.bodies = pool.rows
     result.redacted = pool.redacted
     result.omitted = pool.omitted

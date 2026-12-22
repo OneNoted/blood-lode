@@ -1,0 +1,80 @@
+namespace lode
+
+struct ReleaseCard {
+    package: PackageDelta,
+    origin: str = "commits",
+    file: u64 = 0,
+    blocks: Vec<NoteBlock> = [],
+    limited: bool = false,
+}
+
+fn document_labels(tags: Vec<str>, info: PackageDelta) -> Vec<str> {
+    if tags.len() == 0 { return ["Unreleased"] }
+    let ordered: Vec<str> = []
+    if info.tag != "" { ordered.push(info.tag) }
+    for tag in tags {
+        if package_label(tag) != "" && tag != info.tag { ordered.push(tag) }
+    }
+    let names: Vec<str> = []
+    for label in ordered {
+        names.push(label)
+        if label.len() > 1 && label.starts_with("v") && digits(label[1..2]) {
+            names.push(label[1..label.len()])
+        } else if label.len() > 0 && digits(label[0..1]) { names.push("v$label") }
+    }
+    names
+}
+
+fn attach_notes(mut card: ReleaseCard, blocks: Vec<NoteBlock>, origin: str, file: u64, mut remaining: u64) {
+    card.origin = origin
+    card.file = file
+    let bytes = 0u64
+    for block in blocks {
+        let n = block.text.len()
+        if n > remaining || bytes+n > 65536 || card.blocks.len() >= 2048 { card.limited = true; break }
+        remaining -= n
+        bytes += n
+        card.blocks.push(block)
+    }
+}
+
+fn release_card(group: Edition, bodies: Vec<Preview>, mut remaining: u64) -> ReleaseCard {
+    let card = ReleaseCard { package: package_delta(group,bodies) }
+    let labels = document_labels(group.tags,card.package)
+    let docs: Map<str,u64> = Map.new()
+    for i in 0..group.files.len() {
+        let f = group.files[i]
+        if f.traceable && f.lang == "Markdown" && f.mode.starts_with("100") && bodies[f.source].status == "text" {
+            docs.insert(f.path,i)
+        }
+    }
+    for label in labels {
+        for dir in ["docs/releases","releases"] {
+            let at = docs.get("$dir/$label.md") ?? continue
+            let body = bodies[group.files[at].source]
+            let blocks = note_blocks(body.text)
+            if blocks.len() == 0 { continue }
+            attach_notes(mut card,blocks,"document",at,mut remaining)
+            return card
+        }
+    }
+    for path in ["CHANGELOG.md","Changelog.md","changelog.md","docs/CHANGELOG.md","docs/changelog.md"] {
+        let at = docs.get(path) ?? continue
+        let body = bodies[group.files[at].source]
+        let blocks = changelog_section(note_blocks(body.text),labels)
+        if blocks.len() == 0 { continue }
+        attach_notes(mut card,blocks,"changelog",at,mut remaining)
+        return card
+    }
+    card
+}
+
+fn release_cards(groups: Vec<Edition>, bodies: Vec<Preview>) -> Vec<ReleaseCard> {
+    let result: Vec<ReleaseCard> = []
+    let budget = 2097152u64
+    for group in groups {
+        let card = release_card(group,bodies,mut budget)
+        result.push(card)
+    }
+    result
+}

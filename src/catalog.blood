@@ -37,6 +37,7 @@ struct Catalog {
     history: FileHistory = FileHistory {},
     outlines: Vec<Outline> = [],
     symbols: Vec<Review> = [],
+    notes: Vec<ReleaseCard> = [],
     bodies: Vec<Preview> = [],
 }
 
