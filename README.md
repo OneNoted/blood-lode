@@ -16,23 +16,36 @@ mise run run -- --help
 ## Explore offline
 
 ```sh
+mise run gallery
+```
+
+Open `build/cloudbank.html` in your browser. The example follows eight executable versions of a Blood rain journal. Create the fixture just once. Read [the release notes](docs/releases/v0.12.0.md) in the Notes tab, then follow a change from the original explanation to its code.
+
+| Question | Where to look |
+| --- | --- |
+| What changed in the chart? | Choose [Split](docs/releases/v0.13.0.md) under Changes and follow a line number into either version. |
+| Where did the width change? | Press / and search for [`~-value*24`](docs/releases/v0.15.0.md) to find removed formulas. |
+| Which release first included a side branch? | Open a commit’s Details or [trace](docs/releases/v0.14.0.md) it with `mise run run -- trace build/cloudbank daily-chart`. |
+| How did a function signature evolve? | Open [Symbols](docs/releases/v0.9.0.md) or search for `@bar` in the selected tree. |
+
+### Create your own report
+
+```sh
+mise run explore -- build/cloudbank HEAD 8 Cloudbank > build/cloudbank.html
+mise run review -- build/cloudbank v0.6.0 v0.8.0 Cloudbank > build/review.html
+mise run run -- changelog build/cloudbank HEAD 3 Cloudbank > build/changes.md
+```
+
+Substitute a trusted public repository for `build/cloudbank` and choose your own title. The [release explorer](docs/releases/v0.7.0.md) and [branch review](docs/releases/v0.10.0.md) are standalone HTML files. Review each export before sharing, including historical source and removed lines.
+
+### Follow a rename
+
+```sh
 mise run rainfall
 mise run explore -- build/rainfall HEAD 4 Rainfall > build/rainfall.html
 ```
 
-Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v0.7.0.md), select a commit, compare both versions of a file and search with /. Create the fixture just once. Substitute a trusted public repository for `build/rainfall` to make your own single-file report. Review the export before sharing, including historical source. Run `mise run test-explore` for an optional headless Chromium check.
-
-**Find the origin of a change.** In Source, choose `src/gauge.blood`, select Blame and follow the commit on line 8. [File history](docs/releases/v0.8.0.md) follows exact moves and likely edited renames. Run `mise run test-history` and `mise run test-scale` to check attribution and larger packed histories.
-
-**Review Blood declarations.** Run `mise run run -- symbol-diff build/rainfall v2 v4` or open Symbols. Search for `@wet` or `:tenths` within the selected release. See the [declaration guide](docs/releases/v0.9.0.md) for change codes and limits. Run `mise run test-symbols` for a check against two executable packages.
-
-**Compare arbitrary endpoints.** Run `mise run review -- build/rainfall v2 v4 Rainfall > build/review.html`. The [branch review guide](docs/releases/v0.10.0.md) covers direct comparisons, merge bases and graph navigation. Run `mise run test-review` to check both views against Git.
-
-**Read the release notes.** Run `mise run gallery` once and open `build/cloudbank.html` to follow eight working versions of a rain journal. In Notes, select a heading and use Read source to open it at the right line. Export Markdown with `mise run run -- changelog build/cloudbank HEAD 3 Cloudbank`. See [release documents and package comparisons](docs/releases/v0.12.0.md).
-
-**Compare lines side by side.** Choose Split in Changes. Follow a line number into the original file or open the hunk menu to jump between edits. For [terminal word comparisons](docs/releases/v0.13.0.md), try `mise run run -- word-diff build/cloudbank v0.7.0 v0.8.0 src/chart.blood`.
-
-**Find the first containing release.** Try `mise run run -- trace build/cloudbank daily-chart` or follow a patch’s Details link to see its integration path. The [tag guide](docs/releases/v0.14.0.md) covers distance, containment and first-parent views.
+Open `build/rainfall.html`. In Source, choose `src/gauge.blood`, select Blame and follow the commit on line 8. [File history](docs/releases/v0.8.0.md) follows exact moves and likely edited renames.
 
 ## Walk a small history
 
@@ -130,6 +143,8 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `symbols REPO REV [PATH]` | Blood file paths, line ranges, declaration kinds, names and signatures |
 | `symbol-diff REPO OLD NEW [PATH]` | Declaration changes and both source locations |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
+| `grep REPO TERM [REV] [--path PATH] [-i] [-w] [-c\|-l]` | Matching lines, counts or paths in a tree |
+| `pickaxe REPO TERM [REV\|RANGE\|--all] [--first-parent] [--path PATH] [-i] [-w] [--lines] [--commits]` | Changed occurrence counts or added and removed lines across history |
 | `index REPO [--flags] [--unmerged] [-z]` | Modes, full IDs, stages and paths in the selected checkout |
 | `stage-cat REPO PATH [STAGE]` | Exact staged blob at stage 0 or a conflict stage |
 | `staged REPO [REV] [--patch\|--stats\|--raw] [-z] [--similar\|--no-renames]` | Changes between a committed tree and the staging index |
