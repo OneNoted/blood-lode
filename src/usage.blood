@@ -28,6 +28,7 @@ fn usage() -> str {
     text.push_str("  lode staged REPO [REV] [--patch|--stats|--raw] [-z] [--similar|--no-renames]\n")
     text.push_str("\nObjects\n")
     text.push_str("  lode refs REPO\n")
+    text.push_str("  lode tags REPO [--annotated]\n")
     text.push_str("  lode rev REPO REV[:PATH]\n")
     text.push_str("  lode info REPO REV[:PATH]\n")
     text.push_str("  lode cat REPO REV[:PATH]\n")

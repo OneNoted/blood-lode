@@ -1,6 +1,6 @@
 namespace lode
 
-struct NamedObject { id: str, object: Object }
+struct NamedObject { id: str, object: Object, tag: TagNote = TagNote {} }
 
 fn object_text(obj: Object) -> str {
     std.text.from_utf8_lossy(obj.data.view_of())
@@ -9,11 +9,14 @@ fn object_text(obj: Object) -> str {
 fn peel(repo: Repository, value: str) -> NamedObject needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let current = value
     let expected = ""
+    let first = TagNote {}
     for i in 0..24 {
         let obj = fetch(repo,current)?
         if expected != "" && obj.kind != expected { fail Invalid { why: "tag target has unexpected type" } }
-        if obj.kind != "tag" { return NamedObject { id: current, object: obj } }
-        let link = annotation(object_text(obj),repo.width)?
+        if obj.kind != "tag" { return NamedObject { id: current, object: obj, tag: first } }
+        let text = object_text(obj)
+        let link = annotation(text,repo.width)?
+        if i == 0 { first = tag_note(text) }
         current = link.target
         expected = link.kind
     }

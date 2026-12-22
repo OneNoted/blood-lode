@@ -1,0 +1,23 @@
+namespace lode
+
+test "tagger time is taken only from the outer header" {
+    let source = "object target\ntype commit\ntag v2\ntagger River <river@example.invalid> 12345 +0000\n\nShip v2\n\ntagger Other <demo@example.invalid> 913 +0000\n"
+    let note = tag_note(source)
+    assert note.annotated && note.time == 12345 && note.subject == "Ship v2"
+    assert !std.json.encode(note).contains("example.invalid")
+}
+
+test "unsigned undated and filtered annotations still identify tags" {
+    let note = tag_note("tag old\n\nContact river@example.invalid\n")
+    assert note.annotated && note.time == 0 && note.subject == "[redacted]"
+    assert tag_note("tag old\n\n").subject == ""
+    assert tag_note("tag old\ntagger unreadable\n\nRecovered").subject == "Recovered"
+}
+
+test "tag list represents non-commits and can restrict to annotations" {
+    let a = TagTarget { name: "blob", id: "a", kind: "blob" }
+    let b = TagTarget { name: "release/1", id: "b", kind: "commit", note: TagNote { annotated: true, time: 12, subject: "North" } }
+    let rows = tag_rows([a,b],false)
+    assert rows == "blob\ta\tblob\tlightweight\t-\t\nrelease/1\tb\tcommit\tannotated\t12\tNorth\n"
+    assert tag_rows([a,b],true) == "release/1\tb\tcommit\tannotated\t12\tNorth\n"
+}

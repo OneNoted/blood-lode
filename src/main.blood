@@ -19,6 +19,11 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "tags" {
+        if path == "" || (mode != "" && mode != "--annotated") || (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "usage: lode tags REPO [--annotated]" } }
+        out(tag_rows(tag_targets(open_repo(path)?)?,mode == "--annotated"))?
+        return
+    }
     if command == "staged" {
         staged_cli(path)?
         return
