@@ -1,0 +1,40 @@
+namespace lode
+
+fn node(id: str, time: u64, parents: Vec<str>) -> Commit {
+    Commit { id: id, time: time, parents: parents }
+}
+
+fn diamond() -> Vec<Commit> {
+    [
+        node("root",600,[]), node("west",300,["root"]), node("east",400,["root"]),
+        node("merge",100,["west","east"]), node("tip",200,["merge"]),
+    ]
+}
+
+test "a future timestamp cannot pull the common root ahead of its children" {
+    let graph = topology(diamond())?
+    assert graph.order.len() == 5
+    let ids = ["tip","merge","east","west","root"]
+    for i in 0..5 { assert graph.items[graph.order[i]].id == ids[i] }
+    assert graph.generation[0] == 1 && graph.generation[4] == 4
+    assert graph.items[3].parents[0] == "west"
+}
+
+test "multiple tips with equal times sort deterministically as new parents enter the queue" {
+    let graph = topology([node("C",9,[]),node("Z",9,["C"]),node("P",9,[]),node("A",9,["B"]),node("B",9,[])])?
+    let ids = ["A","B","P","Z","C"]
+    for i in 0..5 { assert graph.items[graph.order[i]].id == ids[i] }
+}
+
+test "cycles, duplicates and missing parents are diagnosed" {
+    let cases: Vec<Vec<Commit>> = [
+        [node("x",1,["y"]),node("y",1,["x"])],
+        [node("z",5,["z"])],
+        [node("x",1,[]),node("x",2,[])],
+        [node("missing",1,["unknown"])],
+    ]
+    for items in cases {
+        let bad = try { topology(items)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}
