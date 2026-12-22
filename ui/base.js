@@ -1,6 +1,14 @@
 "use strict"
 const report = JSON.parse(document.getElementById("data").textContent)
 const {releases,bodies} = report
+const addresses=new Map(),children=new Map()
+releases.forEach((group,r)=>group.commits.forEach((item,c)=>{
+  addresses.set(item.id,{r,c,item})
+  for (const id of item.parents) {
+    if (!children.has(id)) children.set(id,[])
+    children.get(id).push(item.id)
+  }
+}))
 const $ = id => document.getElementById(id)
 const put = (tag, cls, text) => {
   const node = document.createElement(tag)

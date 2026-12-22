@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import tempfile
 
@@ -25,6 +26,9 @@ def check_walk(repo, rev):
     markers = ["--left-right"] if "..." in rev else []
     expected = repo.git("rev-list",*markers,rev).splitlines()
     assert sorted(row.split()[0] for row in rows)==sorted(expected)
+    picture = lode("graph",repo.path,rev,"500").decode().splitlines()
+    rendered = [r.split("\t")[1] for r in picture if "\t" in r]
+    assert rendered==[r.split()[0].decode()[:13 if markers else 12] for r in rows]
     seen = set()
     for row in rows:
         edges, timestamp, subject = row.split(b"\t")
@@ -37,8 +41,35 @@ def check_walk(repo, rev):
         assert actual == [b" ".join(parents),timestamp,subject]
 
 
+def inspect_lanes(repo):
+    report=json.loads(lode("catalog",repo.path,"main"))
+    for release in report["releases"]:
+        commits=release["commits"]
+        chart=release["diagram"]
+        assert not chart["omitted"] and len(chart["rows"])==len(commits)
+        ids=[c["id"] for c in commits]
+        lanes={}
+        for i,row in enumerate(chart["rows"]):
+            current=commits[i]
+            assert row["incoming"]==(row["lane"] in lanes)
+            if row["incoming"]:
+                assert lanes.pop(row["lane"])==current["id"]
+            assert sorted(lanes)==row["passing"]
+            parents=repo.git("show","-s","--format=%P",current["id"]).decode().split()
+            assert len(parents)==len(row["edges"])
+            for p,edge in zip(parents,row["edges"],strict=True):
+                if p in ids:
+                    assert edge["target"]==ids.index(p)+1 and edge["target"]>i+1
+                    assert edge["joins"]==(edge["lane"] in lanes)
+                    assert lanes.setdefault(edge["lane"],p)==p
+                else:
+                    assert edge["target"]==0 and edge["lane"] not in lanes
+        assert not lanes
+
+
 def check(repo):
     before = snapshot(repo.path)
+    inspect_lanes(repo)
     for rev in ["main","west","east","--all","east..west","west...east","v1..","..release","main..main"]:
         check_walk(repo,rev)
     for left,right in [("west","east"),("east","main"),("v2","v1"),("west","west")]:

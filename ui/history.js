@@ -126,7 +126,12 @@ function paths(scroll=false) {
     } else if (state.tab==="Commits") {
       const title=put("span","filename",item.subject)
       title.append(put("small","",short(item.id)+" · "+stamp(item,false)))
-      b.append(icon("commit"),title)
+      const diagram=entry().diagram
+      if (!q && diagram.width>0 && diagram.width<=8) {
+        b.classList.add("routed")
+        b.append(trackGraphic(diagram,i),title)
+      } else b.append(icon("commit"),title)
+      if (item.tags.length) title.append(put("small","ref",item.tags.join(" · ")))
     } else {
       const code=item.code[0]
       const status=put("span","status "+code,code)
@@ -139,4 +144,56 @@ function paths(scroll=false) {
   })
   if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
   if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest"})
+}
+function trackGraphic(diagram,index) {
+  const shape=diagram.rows[index]
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg")
+  const width=diagram.width*12+4
+  svg.setAttribute("class","track")
+  svg.setAttribute("preserveAspectRatio","none")
+  svg.setAttribute("viewBox","0 0 "+width+" 56")
+  svg.setAttribute("aria-hidden","true")
+  svg.style.width=width+"px"
+  const x=i=>i*12+8
+  const colors=["var(--violet)","var(--up)","var(--down)","var(--blue)","var(--literal)"]
+  function path(d,lane,cut=false) {
+    const p=document.createElementNS(svg.namespaceURI,"path")
+    p.setAttribute("d",d)
+    p.setAttribute("fill","none")
+    p.setAttribute("stroke",colors[lane%colors.length])
+    p.setAttribute("stroke-width","1.8")
+    if (cut) p.setAttribute("stroke-dasharray","3 3")
+    svg.append(p)
+  }
+  for (const n of shape.passing) path("M"+x(n)+" 0v56",n)
+  const center=x(shape.lane)
+  if (shape.incoming) path("M"+center+" 0v28",shape.lane)
+  for (const edge of shape.edges) {
+    const end=x(edge.lane)
+    path("M"+center+" 28 C"+center+" 43 "+end+" 41 "+end+" 56",edge.joins?shape.lane:edge.lane,!edge.target)
+  }
+  const dot=document.createElementNS(svg.namespaceURI,"circle")
+  dot.setAttribute("cx",center)
+  dot.setAttribute("cy",28)
+  dot.setAttribute("r",shape.edges.length>1?5:3.5)
+  dot.setAttribute("fill",shape.edges.length>1?"var(--paper)":colors[shape.lane%colors.length])
+  dot.setAttribute("stroke",colors[shape.lane%colors.length])
+  dot.setAttribute("stroke-width","1.8")
+  svg.append(dot)
+  return svg
+}
+function relationLinks(title,ids) {
+  const row=put("div","parents")
+  row.append(title)
+  for (const id of ids) {
+    const location=addresses.get(id)
+    if (!location) {
+      row.append(copy(id))
+      continue
+    }
+    const b=action("link",short(id),()=>navigate(location.r,"Commits",-1,location.c))
+    b.title=location.item.subject
+    row.append(b)
+  }
+  return row
 }

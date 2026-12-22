@@ -259,3 +259,13 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .tab .badge { display:none }
   .meta { gap:7px }
 }
+.routed { height:64px; padding-block:0; gap:7px }
+.routed .track { height:100%; overflow:visible }
+.routed .filename { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.routed .filename .ref { color:var(--violet); overflow:hidden; text-overflow:ellipsis }
+.commitView .tag { margin-bottom:12px }
+.commitView .coverage { margin:9px 0 }
+@media(max-width:740px) {
+  .routed .track { display:none }
+  .path.routed { min-width:max-content; height:56px }
+}

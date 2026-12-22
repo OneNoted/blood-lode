@@ -37,6 +37,26 @@ def check(root):
     code = Path("tools/check_explorer.js").read_text()
     for size in ["1440,940","412,895"]:
         browser(root,page,code,size)
+    station = Fixture(root/"station")
+    station.populate()
+    branch = lode("explore",station.path,"HEAD","4","Station").decode()
+    browser(root,branch,"""
+        const step = selector=>new Promise(resolve=>{
+          window.addEventListener("hashchange",resolve,{once:true})
+          document.querySelector(selector).click()
+        })
+        async function graphCheck() {
+          await step(".tab:nth-child(2)")
+          const lanes=document.querySelectorAll(".track")
+          if (lanes.length!==2 || !lanes[0].querySelector("[stroke-dasharray]")) throw new Error("Missing edge")
+          await step(".parents button:nth-of-type(2)")
+          if (!document.querySelector(".commitView h2").textContent.includes("sample")) throw new Error("Wrong parent")
+          await step(".parents + .parents button")
+          if (!document.querySelector(".commitView h2").textContent.includes("Merge")) throw new Error("Wrong child")
+          document.body.textContent="PASS explorer"
+        }
+        graphCheck().catch(e=>document.body.textContent=e.stack)
+    ""","1220,820")
     private = Fixture(root/"filtered")
     private_fixture(private)
     tip = private.oid("rev-parse","HEAD")
