@@ -37,6 +37,16 @@ mise run run -- rev build/station 'v2^2~1'
 
 The [revision guide](docs/releases/v0.3.0.md) covers parent selection, range filtering and graph limits. Run `mise run test-graph` to check the results against Git.
 
+## Compare releases
+
+```sh
+mise run run -- changes build/station v1 v2
+mise run run -- stats build/station v1 v2
+mise run run -- diff build/station v1 v2 "daily notes"
+```
+
+[Snapshot comparison](docs/releases/v0.4.0.md) covers exact renames, raw names, binary summaries and text limits. Run `mise run test-diff` for Git patch round trips in disposable repositories.
+
 ## Commands
 
 Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ...`. REPO can point at the root of a normal checkout, a standalone Git directory or a bare repository. REV can be HEAD, a local or remote branch, a tag, a fully qualified ref or a full hexadecimal object ID. Qualify ambiguous names such as `refs/tags/start`.
@@ -49,6 +59,9 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `walk REPO [REV [COUNT]]` | Child-before-parent walk with parent IDs, committer timestamp and subject. Use --all or a two- or three-dot range in place of REV |
 | `count REPO LEFT RIGHT` | Count commits unique to each endpoint |
 | `bases REPO LEFT RIGHT` | Full IDs of all best common ancestors |
+| `changes REPO OLD NEW [--raw] [-z] [--no-renames]` | Sorted change records, optionally with full names and modes or NUL-delimited paths |
+| `stats REPO OLD NEW [PATH]` | Lines added, lines removed, change code and paths |
+| `diff REPO OLD NEW [PATH]` | Unified text patch with three context lines and binary summaries |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
 | `info REPO REV[:PATH]` | Object type and uncompressed payload size |
