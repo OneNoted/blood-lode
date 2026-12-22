@@ -79,3 +79,6 @@ run = "python3 tools/verify_words.py"
 
 [tasks."test-tags"]
 run = "python3 tools/verify_tags.py"
+
+[tasks."test-search"]
+run = "python3 tools/verify_search.py"

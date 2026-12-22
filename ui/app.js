@@ -3,13 +3,66 @@ function drawer(show) {
   $("menu").setAttribute("aria-expanded",String(show))
   $("scrim").hidden=!show
 }
+function patchResults(query,box,result) {
+  const sign=["+","-"].includes(query[0])?query[0]:""
+  if (sign) query=query.slice(1).trim()
+  if (!query) {
+    box.append(put("p","quiet","Search changed lines across commits. Prefix text with ~+ for additions or ~- for removals."))
+    return
+  }
+  const versions=new Map()
+  function matches(id) {
+    if (versions.has(id)) return versions.get(id)
+    const body=bodies[id]
+    const hits=[]
+    if (body.text.toLowerCase().includes(query)) {
+      const content=lines(body)
+      for (let i=0;i<content.length;i++) {
+        const pos=content[i].toLowerCase().indexOf(query)
+        if (pos>=0) hits.push({line:i,excerpt:content[i].slice(Math.max(0,pos-40),pos+85).trim()})
+      }
+    }
+    versions.set(id,hits)
+    return hits
+  }
+  for (const [r,release] of releases.entries()) {
+    for (const [c,commit] of release.commits.entries()) {
+      for (const [i,file] of commit.changes.files.entries()) {
+        if (!file.spans.length) continue
+        for (const before of [true,false]) {
+          if (sign===(before?"+":"-")) continue
+          const id=before?file.from:file.to
+          if (!id) continue
+          const hits=matches(id)
+          if (!hits.length) continue
+          let j=0
+          for (const span of file.spans) {
+            const start=before?span.a:span.b
+            const stop=start+(before?span.drop:span.add)
+            while (j<hits.length && hits[j].line<start) j++
+            while (j<hits.length && hits[j].line<stop) {
+              const {line,excerpt}=hits[j++]
+              const path=before?file.prior:file.path
+              const tip=label(release)+" · "+short(commit.id)
+              const row=result("diff",excerpt,tip,()=>navigate(r,"Changes",c,i,before?"before":"after",line+1))
+              row.classList.add("patchHit",before?"removed":"added")
+              row.title=commit.subject
+              row.querySelector(".matchTitle").prepend(put("strong","",(before?"− ":"+ ")+path+" · "+(line+1)))
+              if (box.childElementCount>=100) return
+            }
+          }
+        }
+      }
+    }
+  }
+}
 function find() {
   const box=$("matches")
   box.replaceChildren()
   const q=$("search").value.trim().toLowerCase()
-  const scope=q.startsWith("@")?1:q.startsWith(":")?2:0
+  const scope=q.startsWith("@")?1:q.startsWith(":")?2:q.startsWith("~")?3:0
   document.querySelectorAll(".scope").forEach((b,i)=>b.classList.toggle("chosen",i===scope))
-  $("searchLabel").textContent=scope?label(entry()):reviewing?"Both sides":"All releases"
+  $("searchLabel").textContent=scope===1 || scope===2?label(entry()):reviewing?"Both sides":"All releases"
   function result(type,title,extra,run) {
     const b=action("match","",()=>{
       $("searchBox").close()
@@ -17,8 +70,10 @@ function find() {
     },type)
     b.append(put("span","matchTitle",title),put("small","",extra))
     box.append(b)
+    return b
   }
-  if (q.startsWith("@") || q.startsWith(":")) {
+  if (scope===3) patchResults(q.slice(1).trim(),box,result)
+  else if (q.startsWith("@") || q.startsWith(":")) {
     const query=q.slice(1).trim()
     const files=entry().files
     const seen=new Set()
@@ -117,9 +172,9 @@ $("theme").onclick=()=>{
 }
 $("info").onclick=$("offline").onclick=about
 $("find").onclick=()=>search()
-for (const [prefix,name] of [["","History"],["@","@ Symbols"],[":",": Source text"]]) {
+for (const [prefix,name] of [["","History"],["@","@ Symbols"],[":",": Source"],["~","~ Edits"]]) {
   const b=action("scope",name,()=>{
-    $("search").value=prefix+$("search").value.replace(/^[@:]/,"")
+    $("search").value=prefix+$("search").value.replace(/^(?:[@:]|~[+-]?)/,"")
     find()
     $("search").focus()
   })

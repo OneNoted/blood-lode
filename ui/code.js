@@ -199,7 +199,7 @@ function details() {
   if (isChange) {
     const group=put("div","sides")
     for (const [key,label,ok] of [["diff","Diff",true],["before","Before",file.from],["after","After",file.to],["split","Split",file.hunks.length]]) {
-      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key,["diff","split"].includes(state.side) && ["diff","split"].includes(key)?state.line:0))
+      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key,patchTarget(file,key)))
       b.disabled=!ok
       group.append(b)
     }
@@ -354,6 +354,14 @@ function gap(file,a,b,end,values) {
     else button.textContent=label()
   })
   return button
+}
+function patchTarget(file,mode) {
+  if (!state.line || !["diff","split"].includes(mode)) return 0
+  if (["diff","split"].includes(state.side)) return state.line
+  const i=state.line-1
+  const before=state.side==="before"
+  const h=file.hunks.findIndex(h=>before?i>=h.left && i<h.end_left:i>=h.right && i<h.end_right)
+  return h+1
 }
 function chooseHunk(i) {
   navigate(state.r,state.tab,state.c,state.f,state.side,i+1)

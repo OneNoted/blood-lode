@@ -349,3 +349,15 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
 .landing .trailStep { background:var(--wash); font-weight:550 }
 .trailStep:hover { background:var(--rail) }
 @media(max-width:740px) { #identity { flex-wrap:wrap } }
+.patchHit .matchTitle { font:12px/1.5 var(--mono) }
+.patchHit strong { display:block; font:550 13px/1.5 var(--sans); margin-bottom:3px }
+.patchHit.added strong,.patchHit.added svg { color:var(--green) }
+.patchHit.removed strong,.patchHit.removed svg { color:var(--red) }
+@media(max-width:540px) {
+  #searchScopes { flex-wrap:wrap }
+  .scope { flex:none }
+  #searchLabel { width:100% }
+  .searchLine { padding-inline:10px; gap:4px }
+  .searchLine input { min-width:0 }
+  .match small { white-space:normal; overflow-wrap:anywhere }
+}
