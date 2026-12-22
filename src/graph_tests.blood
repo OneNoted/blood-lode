@@ -38,3 +38,22 @@ test "cycles, duplicates and missing parents are diagnosed" {
         assert bad
     }
 }
+
+test "the walk renders one row per reachable commit, retaining parent order" {
+    let graph = topology(diamond())?
+    let rows = walk_rows(graph,2)?
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    assert text == "tip merge\t200\t\nmerge west east\t100\t\n"
+    let full = walk_rows(graph,50)?
+    assert (std.text.from_utf8_slice(full.view_of()) ?? "").ends_with("root\t600\t\n")
+    let bad = try { walk_rows(graph,0)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "a pending merge parent is scheduled only once" {
+    let todo = Pending {}
+    enqueue(mut todo,"base")?
+    enqueue(mut todo,"other")?
+    enqueue(mut todo,"base")?
+    assert todo.ids.len() == 2 && todo.ids[1] == "other"
+}
