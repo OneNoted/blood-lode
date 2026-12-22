@@ -1,0 +1,94 @@
+namespace lode
+
+struct StagingOptions {
+    revision: str = "",
+    output: str = "",
+    changes: ChangeOptions = ChangeOptions {},
+}
+
+fn staging_options(args: Vec<str>) -> StagingOptions fails { Invalid } {
+    let options = StagingOptions {}
+    let flags: Vec<str> = []
+    for arg in args {
+        if arg == "" { continue }
+        if arg == "--patch" || arg == "--stats" {
+            if options.output != "" { fail Invalid { why: "choose one staged output format" } }
+            options.output = arg
+        } else if arg != "-" && arg.starts_with("-") { flags.push(arg) }
+        else if options.revision == "" { options.revision = arg }
+        else { fail Invalid { why: "choose at most one base revision" } }
+    }
+    options.changes = change_options(flags)?
+    if options.output != "" && (options.changes.raw || options.changes.nul) {
+        fail Invalid { why: "use --raw or -z only with staging status" }
+    }
+    options
+}
+
+fn staged_deltas(base: Vec<Entry>, index: IndexFile) -> Vec<Change> {
+    let unresolved: Map<str,Entry> = Map.new()
+    let resolved: Vec<Entry> = []
+    for row in index.entries {
+        if row.stage != 0 {
+            let placeholder = absent()
+            placeholder.path = row.item.path
+            unresolved.insert(row.item.path,placeholder)
+        } else if !row.intent { resolved.push(row.item) }
+    }
+    let clean: Vec<Entry> = []
+    for item in base {
+        if unresolved.contains(item.path) { unresolved.insert(item.path,item) }
+        else { clean.push(item) }
+    }
+    let ordinary = by_path(clean,resolved)
+    if unresolved.len() == 0 { return ordinary }
+    let paths = unresolved.keys()
+    paths.sort()
+    let result: Vec<Change> = []
+    let i = 0u64
+    for path in paths {
+        while i < ordinary.len() && changed_path(ordinary[i]) < path {
+            result.push(ordinary[i])
+            i += 1
+        }
+        let prior = unresolved.get(path) ?? continue
+        result.push(Change { code: "U", before: prior, after: absent() })
+    }
+    while i < ordinary.len() { result.push(ordinary[i]); i += 1 }
+    result
+}
+
+fn stage_base(repo: Repository, revision: str) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if revision == "-" { return [] }
+    let name = revision
+    if name == "" {
+        let refs = references(repo)?
+        let target = refs.get("HEAD") ?? fail Invalid { why: "missing HEAD" }
+        if target.starts_with("refs/heads/") && !refs.contains(target) { return [] }
+        name = "HEAD"
+    }
+    snapshot(repo,selected_tree(repo,name)?)?
+}
+
+fn staged_output(repo: Repository, options: StagingOptions) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let index = working_index(repo)?
+    let items = staged_deltas(stage_base(repo,options.revision)?,index)
+    let flags = options.changes
+    if flags.renames { items = exact_moves(items) }
+    if flags.similar { items = edited_moves(repo,items)? }
+    if options.output == "" { return change_rows(items,repo.width,flags.raw,flags.nul) }
+    for item in items {
+        if item.code == "U" { fail Invalid { why: "unresolved entry, inspect with index --unmerged and stage-cat" } }
+    }
+    format_diff(repo,items,"",options.output == "--stats")?
+}
+
+fn staged_cli(path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    if path == "" || (std.sys.Env.arg(6) ?? "") != "" {
+        fail Invalid { why: "usage: lode staged REPO [REV] [--patch|--stats|--raw] [-z] [--similar|--no-renames]" }
+    }
+    let args: Vec<str> = []
+    for i in 2..6 { args.push(std.sys.Env.arg(i) ?? "") }
+    let rows = staged_output(open_repo(path)?,staging_options(args)?)?
+    std.sys.Stdio.write_out(rows.view_of())?
+}
