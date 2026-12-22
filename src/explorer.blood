@@ -1,0 +1,19 @@
+namespace lode
+
+fn standalone(page: str, style: str, code: str, payload: str) -> str {
+    let theme = page.replace("{{style}}",style)
+    let app = theme.replace("{{script}}",code)
+    app.replace("{{payload}}",script_json(payload))
+}
+
+fn explorer(payload: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let page = text_file("ui/page.html",65536)?
+    let theme = text_file("ui/style.css",131072)?
+    let scripts: Vec<u8> = []
+    for file in ["base","history","code","app"] {
+        scripts.push_str(text_file("ui/$file.js",131072)?)
+        scripts.push(10u8)
+    }
+    let code = std.text.from_utf8_slice(scripts.view_of()) ?? fail Invalid { why: "invalid interface source" }
+    standalone(page,theme,code,payload)
+}

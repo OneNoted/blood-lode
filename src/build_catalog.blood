@@ -70,11 +70,12 @@ fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
     result
 }
 
-fn export_cli(path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+fn export_cli(command: str, path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let count = decimal(std.sys.Env.arg(3) ?? "12")?
     let title = std.sys.Env.arg(4) ?? ""
-    if path == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode catalog REPO [REV [COUNT [TITLE]]]" } }
+    if path == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO [REV [COUNT [TITLE]]]" } }
     let rev = if name == "" { "HEAD" } else { name }
     let catalog = build_catalog(open_repo(path)?,rev,count,title)?
-    out(std.json.encode(catalog))?
+    let json = std.json.encode(catalog)
+    if command == "explore" { out(explorer(json)?)? } else { out(json)? }
 }

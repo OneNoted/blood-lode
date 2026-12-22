@@ -19,8 +19,8 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
-    if command == "catalog" {
-        export_cli(path,mode)?
+    if command == "catalog" || command == "explore" {
+        export_cli(command,path,mode)?
         return
     }
     if command == "releases" {
