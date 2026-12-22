@@ -1,0 +1,58 @@
+namespace lode
+
+fn traceable(path: str) -> bool {
+    path != "[redacted]" && display_file(path) == path
+}
+
+fn published_candidates(files: Vec<DiffView>, bodies: Vec<Preview>, positions: Vec<u64>) -> Vec<Prospect> {
+    let result: Vec<Prospect> = []
+    for n in positions {
+        let file = files[n]
+        let index = if file.code == "A" { file.to } else { file.from }
+        let info = profile(bodies[index].text)
+        result.push(Prospect { path: file.path, index: n, content: info })
+    }
+    result
+}
+
+fn published_moves(files: Vec<DiffView>, bodies: Vec<Preview>) -> Map<u64,Move> {
+    let pairs: Map<u64,Move> = Map.new()
+    let added: Vec<u64> = []
+    let deleted: Vec<u64> = []
+    let size = 0u64
+    for i in 0..files.len() {
+        let file = files[i]
+        if !file.traceable || file.status != "text" { continue }
+        if file.code == "A" && file.mode.starts_with("100") {
+            if bodies[file.to].redacted > 0 { continue }
+            added.push(i)
+            size += bodies[file.to].bytes
+        } else if file.code == "D" && file.prior_mode.starts_with("100") {
+            if bodies[file.from].redacted > 0 { continue }
+            deleted.push(i)
+            size += bodies[file.from].bytes
+        }
+        if size > 8388608 || added.len()+deleted.len() > 256 || added.len()*deleted.len() > 4096 { return pairs }
+    }
+    if added.len() == 0 || deleted.len() == 0 { return pairs }
+    let old = published_candidates(files,bodies,deleted)
+    let fresh = published_candidates(files,bodies,added)
+    for pair in ranked_moves(old,fresh) { pairs.insert(pair.to,pair) }
+    pairs
+}
+
+fn transition(files: Vec<DiffView>, i: u64, pairs: Map<u64,Move>, bodies: Vec<Preview>) -> DiffView {
+    let file = files[i]
+    let pair = pairs.get(i) ?? return file
+    let old = files[pair.from]
+    file.code = move_label(pair.score)
+    file.prior = old.path
+    file.prior_mode = old.prior_mode
+    file.from = old.from
+    let diff = compare_text(bodies[file.from].text,bodies[file.to].text)
+    file.spans = diff.edits
+    file.added = diff.added
+    file.removed = diff.removed
+    file.hunks = hunks(diff.edits,diff.before.len(),3)
+    file
+}
