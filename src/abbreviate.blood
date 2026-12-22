@@ -26,19 +26,25 @@ fn packed_prefix(index: PackIndex, prefix: str, prior: str) -> str fails { Inval
     found
 }
 
-fn abbreviated(repo: Repository, value: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let prefix = std.text.lower(value)
+fn loose_prefixes(repo: Repository, prefix: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let folder = prefix[0..2]
     let dir = "${repo.dir}/objects/$folder"
-    let found = ""
+    let matches: Vec<str> = []
     if directory(dir)? {
         for entry in std.sys.Fs.list(dir)? {
             let id = "$folder${entry.name}"
             if id.len() == repo.width && id.starts_with(prefix) && valid_hex(id) && std.sys.Fs.stat("$dir/${entry.name}")?.kind is .File {
-                found = candidate(found,id)?
+                matches.push(id)
             }
         }
     }
+    matches
+}
+
+fn abbreviated(repo: Repository, value: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let prefix = std.text.lower(value)
+    let found = ""
+    for id in loose_prefixes(repo,prefix)? { found = candidate(found,id)? }
     for pack in repo.packs { found = packed_prefix(pack.index,prefix,found)? }
     if found == "" { fail Invalid { why: "unknown object prefix $value" } }
     found

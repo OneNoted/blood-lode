@@ -1,0 +1,86 @@
+namespace lode
+
+struct DescribeOptions {
+    name: str = "HEAD",
+    width: u64 = 7,
+    exact: bool = false,
+    always: bool = false,
+    long: bool = false,
+    light: bool = false,
+    first: bool = false,
+}
+
+fn describe_options(args: Vec<str>) -> DescribeOptions fails { Invalid } {
+    let options = DescribeOptions {}
+    let named = false
+    for value in args {
+        if value == "--first-parent" { options.first = true }
+        else if value == "--tags" { options.light = true }
+        else if value == "--always" { options.always = true }
+        else if value == "--long" { options.long = true }
+        else if value == "--exact-match" { options.exact = true }
+        else if value.starts_with("--abbrev=") {
+            options.width = decimal(value[9..value.len()])?
+            if options.width > 64 || (options.width > 0 && options.width < 4) {
+                fail Invalid { why: "choose --abbrev=0 or a width from 4 to 64" }
+            }
+        } else if value.starts_with("-") || value == "" || named {
+            fail Invalid { why: "expected one revision and known describe options" }
+        } else { options.name = value; named = true }
+    }
+    if options.width == 0 && options.long { fail Invalid { why: "--long requires a nonzero abbreviation" } }
+    options
+}
+
+fn distinguish(id: str, other: str, width: u64) -> u64 {
+    if id == other || !other.starts_with(id[0..width]) { return width }
+    let n = width
+    while n < id.len() && id.byte(n) == other.byte(n) { n += 1 }
+    n+1
+}
+
+fn unique_prefix(repo: Repository, id: str, digits: u64) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let n = if digits < 4 { 4u64 } else { digits }
+    if n >= id.len() { return id }
+    for other in loose_prefixes(repo,id[0..n])? { n = distinguish(id,other,n) }
+    for pack in repo.packs {
+        let index = pack.index
+        let pos = lower_row(index,id)
+        if pos > 0 { n = distinguish(id,index.rows[pos-1].id,n) }
+        if pos < index.rows.len() && index.rows[pos].id == id { pos += 1 }
+        if pos < index.rows.len() { n = distinguish(id,index.rows[pos].id,n) }
+    }
+    id[0..n]
+}
+
+fn description(tag: TagDistance, short: str, options: DescribeOptions) -> str fails { Invalid } {
+    if options.exact && (tag.name == "" || tag.distance != 0) { fail Invalid { why: "no tag exactly matches this commit" } }
+    if tag.name == "" {
+        if options.always { return short }
+        fail Invalid { why: "no eligible reachable tag, try --tags or --always" }
+    }
+    if options.width == 0 || (tag.distance == 0 && !options.long) { return tag.name }
+    "${tag.name}-${tag.distance}-g$short"
+}
+
+fn describe(repo: Repository, options: DescribeOptions) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let tip = start_commit(repo,options.name)?
+    let graph = reachable(repo,[tip])?
+    let tags = tag_targets(repo)?
+    let tag = nearest_tag(graph,tip,tags,options.light,options.first)?
+    let need = if tag.name == "" { options.always } else { options.width > 0 && (tag.distance > 0 || options.long) }
+    let short = if need { unique_prefix(repo,tip,options.width)? } else { "" }
+    description(tag,short,options)?
+}
+
+fn describe_cli(path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let args: Vec<str> = []
+    for i in 2..10 {
+        let arg = std.sys.Env.arg(i) ?? break
+        args.push(arg)
+    }
+    if path == "" || args.len() > 7 { fail Invalid { why: "usage: lode describe REPO [REV] [options]" } }
+    let options = describe_options(args)?
+    let text = describe(open_repo(path)?,options)?
+    out("$text\n")?
+}
