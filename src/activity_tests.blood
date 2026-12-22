@@ -29,3 +29,50 @@ test "snapshot language counts include duplicate files but only visible text lin
     assert counts.len() == 2 && counts[0].name == "Blood" && counts[0].files == 2 && counts[0].lines == 4
     assert counts[1].unavailable == 1 && counts[1].lines == 0
 }
+
+fn scoped_publication() -> Edition {
+    let group = publication("r",[10,0,20,0,30])
+    let file = Change { code: "A", before: absent(), after: blob("src/read",tag_id()) }
+    let pool = new_pool()
+    let index = remembered_gauge(mut pool)
+    let added = diff_view(file,pool.rows,0,index)
+    for i in [0u64,2u64,4u64] { group.commits[i].changes.files.push(added) }
+    group.focus = path_focus(group)
+    group
+}
+
+fn remembered_gauge(mut pool: SourcePool) -> u64 {
+    remember_body(mut pool,Preview { id: tag_id(), status: "text", text: "gauge\n", lines: 1 })
+}
+
+test "scoped activity compresses gaps while preserving patch addresses" {
+    let group = scoped_publication()
+    let points = activity([group],2)
+    assert points.len() == 2 && points[0].samples == 2
+    assert points[0].first == 2 && points[0].stop == 5 && points[0].added == 50
+    assert points[1].first == 0 && points[1].samples == 1
+    assert group.focus.status == "reverted"
+}
+
+test "unchanged branches and missing files generate no scoped bars" {
+    let group = publication("r",[0,0])
+    group.focus = path_focus(group)
+    assert group.focus.status == "absent"
+    group.files = [FileView { path: "src/read", mode: "100644", source: 1, lang: "Text" }]
+    group.focus = path_focus(group)
+    assert group.focus.status == "unchanged" && activity([group],10).len() == 0
+    group.changes = scoped_publication().commits[0].changes
+    assert path_focus(group).status == "changed"
+    group.files = []
+    assert path_focus(group).status == "removed"
+}
+
+test "scoped release summaries omit unrelated commit subjects" {
+    let group = scoped_publication()
+    group.commits[1].subject = "Unrelated change"
+    group.commits[2].subject = "Path change"
+    let bytes: Vec<u8> = []
+    markdown_release(mut bytes,group,ReleaseCard { package: PackageDelta {} })
+    let text = std.text.from_utf8_slice(bytes.view_of()) ?? ""
+    assert text.contains("3 of 5") && text.contains("Path change") && !text.contains("Unrelated change")
+}

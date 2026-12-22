@@ -20,6 +20,7 @@ struct Edition {
     changes: ComparisonView,
     commits: Vec<Brief> = [],
     diagram: Diagram = Diagram {},
+    focus: PathFocus = PathFocus {},
     languages: Vec<Language> = [],
 }
 

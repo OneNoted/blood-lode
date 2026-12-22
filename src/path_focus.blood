@@ -1,0 +1,29 @@
+namespace lode
+
+struct PathFocus {
+    status: str = "",
+    members: Vec<u64> = [],
+}
+
+fn path_focus(group: Edition) -> PathFocus {
+    let result = PathFocus {}
+    for i in 0..group.commits.len() {
+        if group.commits[i].changes.files.len() > 0 { result.members.push(i) }
+    }
+    if group.changes.files.len() > 0 {
+        result.status = if group.files.len() > 0 { "changed" } else { "removed" }
+    } else if result.members.len() > 0 { result.status = "reverted" }
+    else { result.status = if group.files.len() > 0 { "unchanged" } else { "absent" } }
+    result
+}
+
+fn active_members(group: Edition) -> Vec<u64> {
+    if group.focus.status != "" { return group.focus.members }
+    let all: Vec<u64> = []
+    for i in 0..group.commits.len() { all.push(i) }
+    all
+}
+
+fn activity_size(group: Edition) -> u64 {
+    if group.focus.status != "" { group.focus.members.len() } else { group.commits.len() }
+}

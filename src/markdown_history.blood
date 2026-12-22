@@ -73,11 +73,13 @@ fn markdown_release(mut bytes: Vec<u8>, group: Edition, card: ReleaseCard) {
         bytes.push_str("\n\n")
     }
     let totals = group.changes
-    bytes.push_str("Commits ${group.commits.len()} · Files changed ${totals.files.len()} · +${totals.added} −${totals.removed}")
+    let count = if group.focus.status == "" { "${group.commits.len()}" } else { "${activity_size(group)} of ${group.commits.len()}" }
+    bytes.push_str("Commits $count · Files changed ${totals.files.len()} · +${totals.added} −${totals.removed}")
     if totals.unavailable > 0 { bytes.push_str(" · ${totals.unavailable} uncounted") }
     bytes.push_str("\n\n")
     if card.origin == "commits" {
-        for commit in group.commits {
+        for i in active_members(group) {
+            let commit = group.commits[i]
             let hash = if commit.id.len() > 12 { commit.id[0..12] } else { commit.id }
             bytes.push_str("- $hash ${prose(commit.subject)}\n")
         }

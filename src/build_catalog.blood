@@ -71,6 +71,7 @@ fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, c
     }
     for i in 0..take {
         let group = edition(repo,history,history.groups[i],mut pool,mut limits)?
+        if path != "" { group.focus = path_focus(group) }
         result.releases.push(group)
     }
     if path != "" && limits.changes == 0 && limits.snapshots == 0 { fail Invalid { why: "no files in this path and release window" } }

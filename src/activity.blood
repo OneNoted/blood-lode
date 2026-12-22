@@ -4,26 +4,28 @@ struct Activity {
     release: u64,
     first: u64,
     stop: u64,
+    samples: u64,
     added: u64 = 0,
     removed: u64 = 0,
 }
 
 fn activity(releases: Vec<Edition>, target: u64) -> Vec<Activity> {
     let total = 0u64
-    for release in releases { total += release.commits.len() }
+    for release in releases { total += activity_size(release) }
     let stride = if total > target && target > 0 { (total+target-1)/target } else { 1u64 }
     let points: Vec<Activity> = []
     let i = releases.len()
     while i != 0 {
         i -= 1
         let commits = releases[i].commits
-        let end = commits.len()
+        let members = active_members(releases[i])
+        let end = members.len()
         while end != 0 {
             let start = if end > stride { end-stride } else { 0u64 }
-            let point = Activity { release: i, first: start, stop: end }
+            let point = Activity { release: i, first: members[start], stop: members[end-1]+1, samples: end-start }
             for j in start..end {
-                point.added += commits[j].changes.added
-                point.removed += commits[j].changes.removed
+                point.added += commits[members[j]].changes.added
+                point.removed += commits[members[j]].changes.removed
             }
             points.push(point)
             end = start
