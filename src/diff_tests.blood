@@ -60,3 +60,44 @@ test "a capped search never returns an incomplete alignment as optimal" {
     assert myers(a.view_of(),b.view_of(),2).complete
     assert myers(a.view_of(),a.view_of(),0).pairs.len() == 2
 }
+
+fn rebuilt(left: Vec<str>, right: Vec<str>, edits: Vec<Splice>) -> str {
+    let v: Vec<u8> = []
+    let pos = 0u64
+    for span in edits {
+        for i in pos..span.a { v.push_str(left[i]) }
+        for i in span.b..span.b+span.add { v.push_str(right[i]) }
+        pos = span.a+span.drop
+    }
+    for i in pos..left.len() { v.push_str(left[i]) }
+    std.text.from_utf8_slice(v.view_of()) ?? ""
+}
+
+test "patience anchors are unique and increasing across reordered runs" {
+    let a = lines_of("z\nb\nc\nd\na\na\n")
+    let b = lines_of("b\nc\nd\nz\na\n")
+    let matches = anchors(a.view_of(),b.view_of())
+    assert matches.len() == 3 && matches[0].a == 1 && matches[2].b == 2
+}
+
+test "large replacements preserve isolated common lines and both ends" {
+    let prior = std.text.repeat("A\n",150)
+    let fresh = std.text.repeat("B\n",140)
+    let text = "top\n$fresh!middle\n$fresh!end"
+    let a = lines_of("top\n$prior!middle\n$prior!end")
+    let b = lines_of(text)
+    let edits = splices(a,b)
+    assert edits.len() == 2
+    assert edits[0].a == 1 && edits[0].drop == 150 && edits[0].add == 140
+    assert rebuilt(a,b,edits) == text
+}
+
+test "replacement spans reconstruct every short document" {
+    for old in ["","x","a\nb\nc\n","x\nx\nx\n"] {
+        for new in ["","x\n","b\nx\nc\n","x\nx\na\nx\n"] {
+            let a = lines_of(old)
+            let b = lines_of(new)
+            assert rebuilt(a,b,splices(a,b)) == new
+        }
+    }
+}
