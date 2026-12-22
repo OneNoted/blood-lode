@@ -28,6 +28,8 @@ Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v
 
 **Compare arbitrary endpoints.** Run `mise run review -- build/rainfall v2 v4 Rainfall > build/review.html`. The [branch review guide](docs/releases/v0.10.0.md) covers direct comparisons, merge bases and graph navigation. Run `mise run test-review` to check both views against Git.
 
+**Read the release notes.** Run `mise run gallery` once and open `build/cloudbank.html` to follow eight working versions of a rain journal. In Notes, select a heading and use Read source to open it at the right line. Export Markdown with `mise run run -- changelog build/cloudbank HEAD 3 Cloudbank`. See [release documents and package comparisons](docs/releases/v0.12.0.md).
+
 ## Walk a small history
 
 ```sh
