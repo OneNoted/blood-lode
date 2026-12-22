@@ -1,0 +1,23 @@
+namespace lode
+
+test "mail and home paths do not travel with source previews" {
+    let source = "alpha\ncontact writer@example.invalid today\ninput /home/demo/draft\nbeta\n"
+    let hidden = share_text(source)
+    assert hidden.removed == 2 && hidden.text == "alpha\n[redacted]\n[redacted]\nbeta\n"
+    for text in ["file:///tmp/notes", "C:\\Users\\Demo\\note", "Open ~/draft", "let p = \"/Users/demo/library\"", "mailto:person@host"] {
+        assert share_label(text) == "[redacted]"
+    }
+}
+
+test "ordinary source, documentation and annotations survive filtering" {
+    let text = "@export(\"score\")\nfn score() -> u64 { 2/1 }\nSee https://example.invalid/docs/api · 雨\n"
+    assert share_text(text).text == text
+    assert share_text("one\nuser@machine").text == "one\n[redacted]"
+}
+
+test "embedded JSON cannot close its own script tag" {
+    let data = std.json.encode("</script><b>Rain & snow</b>")
+    let wire = script_json(data)
+    assert !wire.contains("<") && !wire.contains(">") && !wire.contains("&")
+    assert wire.contains("\\u003c") && wire.contains("\\u0026")
+}
