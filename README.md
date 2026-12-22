@@ -47,6 +47,8 @@ mise run explore -- build/rainfall HEAD 4 Rainfall > build/rainfall.html
 
 Open `build/rainfall.html`. In Source, choose `src/gauge.blood`, select Blame and follow the commit on line 8. [File history](docs/releases/v0.8.0.md) follows exact moves and likely edited renames.
 
+**Limit a report to one path.** Add `--path src/chart.blood` to the Cloudbank export. The [path guide](docs/releases/v0.16.0.md) explains how activity and graph navigation work when only some commits touch that file.
+
 ## Walk a small history
 
 ```sh
@@ -125,7 +127,7 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `trace REPO REV [TIP] [--json]` | Earliest integration, release and ancestry expression |
 | `rev REPO REV[:PATH]` | Resolve a ref, ancestry expression, full name, unique prefix or path to a full ID |
 | `graph REPO [REV [COUNT]]` | Labeled Unicode graph over the same revisions and ranges as walk |
-| `review REPO LEFT RIGHT [TITLE] [--merge-base] [--json]` | Offline comparison of two snapshots and their unique commits |
+| `review REPO LEFT RIGHT [TITLE] [--merge-base] [--json] [--path PATH]` | Offline comparison of two snapshots and their unique commits |
 | `walk REPO [REV [COUNT]]` | Child-before-parent walk with parent IDs, committer timestamp and subject. Use --all or a two- or three-dot range in place of REV |
 | `count REPO LEFT RIGHT` | Count commits unique to each endpoint |
 | `bases REPO LEFT RIGHT` | Full IDs of all best common ancestors |
@@ -136,9 +138,9 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `follow REPO REV PATH [--exact]` | First-parent changes affecting a file, following renames |
 | `blame REPO REV PATH [FIRST LAST] [--exact]` | Introducing commit, original line, final line, original path and source |
 | `releases REPO [REV]` | First-parent tag boundaries, bases, dates, new commit counts and names |
-| `explore REPO [REV [COUNT [TITLE]]]` | Offline HTML explorer with releases, commits, patches and source |
-| `catalog REPO [REV [COUNT [TITLE]]]` | Portable release JSON with deduplicated and filtered source |
-| `changelog REPO [REV [COUNT [TITLE]]]` | Markdown release history, package versions and change counts |
+| `explore REPO [REV [COUNT [TITLE]]] [--path PATH]` | Offline HTML explorer with releases, commits, patches and source |
+| `catalog REPO [REV [COUNT [TITLE]]] [--path PATH]` | Portable release JSON with deduplicated and filtered source |
+| `changelog REPO [REV [COUNT [TITLE]]] [--path PATH]` | Markdown release history, package versions and change counts |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `symbols REPO REV [PATH]` | Blood file paths, line ranges, declaration kinds, names and signatures |
 | `symbol-diff REPO OLD NEW [PATH]` | Declaration changes and both source locations |
