@@ -33,3 +33,27 @@ test "shallow commits hide all parents only in the walk view" {
     let bad = try { shallow_roots("not-an-id\n",40)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "a selector keeps branch slashes and separates each ancestry operation" {
+    let pick = selector("field/notes~2^2^{}^{tree}")?
+    assert pick.name == "field/notes" && pick.steps.len() == 4
+    assert pick.steps[0].op == "~" && pick.steps[0].count == 2
+    assert pick.steps[1].op == "^" && pick.steps[1].count == 2
+    assert pick.steps[2].op == "peel" && pick.steps[3].op == "tree"
+    let simple = selector("@^~^0")?
+    assert simple.name == "HEAD" && simple.steps[0].count == 1 && simple.steps[1].count == 1 && simple.steps[2].count == 0
+}
+
+test "missing parents fail explicitly" {
+    let item = parse_commit(branch_id(),merge_record())?
+    assert nth_parent(item,1)? == branch_id() && nth_parent(item,2)? == tag_id()
+    let bad = try { nth_parent(item,3)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "unsupported selector text never becomes a path or a number" {
+    for value in ["","^1","main^-2","main~foo","HEAD~1x","HEAD^{bad}","v2^{tree","HEAD~10000~1"] {
+        let rejected = try { selector(value)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}

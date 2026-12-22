@@ -1,0 +1,78 @@
+namespace lode
+
+struct RevisionStep {
+    op: str,
+    count: u64 = 0,
+}
+
+struct Selection {
+    name: str,
+    steps: Vec<RevisionStep> = [],
+}
+
+fn selector(value: str) -> Selection fails { Invalid } {
+    let pos = 0u64
+    while pos < value.len() && value.byte(pos) != '^' && value.byte(pos) != '~' { pos += 1 }
+    if pos == 0 { fail Invalid { why: "missing revision name" } }
+    let base = value[0..pos]
+    let result = Selection { name: if base == "@" { "HEAD" } else { base } }
+    let total = 0u64
+    while pos < value.len() {
+        let code = value[pos..pos+1]
+        pos += 1
+        if result.steps.len() >= 128 { fail Invalid { why: "too many revision steps" } }
+        if code != "^" && code != "~" { fail Invalid { why: "invalid revision operator" } }
+        if code == "^" && pos < value.len() && value.byte(pos) == '{' {
+            pos += 1
+            let start = pos
+            while pos < value.len() && value.byte(pos) != '}' { pos += 1 }
+            if pos == value.len() { fail Invalid { why: "unterminated type selector" } }
+            let kind = value[start..pos]
+            if kind != "" && kind != "tree" && kind != "commit" && kind != "blob" && kind != "tag" && kind != "object" {
+                fail Invalid { why: "expected a Git object type" }
+            }
+            result.steps.push(RevisionStep { op: if kind == "" { "peel" } else { kind } })
+            pos += 1
+            continue
+        }
+        let start = pos
+        while pos < value.len() && value.byte(pos) >= '0' && value.byte(pos) <= '9' { pos += 1 }
+        let n = if pos == start { 1u64 } else { decimal(value[start..pos])? }
+        if code == "~" { total += n }
+        if total > 10000 { fail Invalid { why: "revision exceeds 10000 first-parent steps" } }
+        result.steps.push(RevisionStep { op: code, count: n })
+    }
+    result
+}
+
+fn nth_parent(item: Commit, n: u64) -> str fails { Invalid } {
+    if n == 0 { return item.id }
+    if n > item.parents.len() { fail Invalid { why: "no parent $n of ${item.id}" } }
+    item.parents[n-1]
+}
+
+fn select_step(repo: Repository, current: str, step: RevisionStep) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if step.op == "^" { return nth_parent(commit_at(repo,current)?,step.count)? }
+    if step.op == "~" {
+        let id = current
+        if step.count == 0 { return commit_at(repo,current)?.id }
+        for i in 0..step.count { id = nth_parent(commit_at(repo,id)?,1)? }
+        return id
+    }
+    if step.op == "tree" { return root_tree(repo,current)? }
+    if step.op == "object" || step.op == "tag" {
+        let obj = fetch(repo,current)?
+        if step.op == "tag" && obj.kind != "tag" { fail Invalid { why: "expected an annotated tag" } }
+        return current
+    }
+    let actual = peel(repo,current)?
+    if step.op != "peel" && actual.object.kind != step.op { fail Invalid { why: "expected ${step.op}, got ${actual.object.kind}" } }
+    actual.id
+}
+
+fn resolve(repo: Repository, text: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let choice = selector(text)?
+    let current = base_revision(repo,choice.name)?
+    for step in choice.steps { current = select_step(repo,current,step)? }
+    current
+}
