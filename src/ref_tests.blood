@@ -1,0 +1,40 @@
+namespace lode
+
+fn branch_id() -> str { "1111111111111111111111111111111111111111" }
+fn tag_id() -> str { "2222222222222222222222222222222222222222" }
+
+test "packed refs support peeled tags and loose overrides" {
+    let a = branch_id()
+    let b = tag_id()
+    let refs = packed_refs("# pack-refs with: peeled\n$a refs/heads/main\n$b refs/tags/v1\n^$a\n",40)?
+    refs.insert("HEAD","refs/heads/main")
+    assert follow(refs,"HEAD")? == a
+    assert follow(refs,"refs/tags/v1")? == b
+    refs.insert("refs/heads/main",b)
+    assert lookup(refs,"main")? == b
+    assert lookup(refs,"v1")? == b
+    assert listing(refs)? == "$b HEAD\n$b refs/heads/main\n$b refs/tags/v1\n"
+}
+
+test "symbolic cycles, dangling aliases and ambiguous short names are explicit" {
+    let refs: Map<str,str> = Map.new()
+    refs.insert("HEAD","refs/heads/main")
+    assert listing(refs)? == ""
+    refs.insert("refs/heads/main","refs/heads/other")
+    refs.insert("refs/heads/other","refs/heads/main")
+    let cycle = try { lookup(refs,"HEAD")?; false } catch { Invalid { why } => why.contains("cycle") }
+    assert cycle
+    refs.insert("refs/heads/other",branch_id())
+    refs.insert("refs/tags/main",tag_id())
+    let ambiguous = try { lookup(refs,"main")?; false } catch { Invalid { why } => why.contains("ambiguous") }
+    assert ambiguous
+    assert lookup(refs,"refs/heads/main")? == branch_id()
+}
+
+test "ref syntax excludes lockfiles, traversal and revision operators" {
+    for name in ["heads/main","refs/heads/.hidden","refs//a","refs/../x","refs/x.lock","refs/tags/v1^","refs/x@{2}","refs/foo/"] {
+        assert !valid_ref(name)
+    }
+    assert valid_ref("refs/remotes/site/feature/search")
+    assert ref_value("ref: refs/heads/feature/search\n",40)? == "refs/heads/feature/search"
+}

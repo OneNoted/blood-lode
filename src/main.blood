@@ -14,15 +14,20 @@ fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let command = std.sys.Env.arg(0) ?? "--help"
     if command == "--help" || command == "-h" {
-        out("lode loose FILE [body]\nlode info REPO ID\nlode cat REPO ID\n")?
+        out("lode loose FILE [body]\nlode refs REPO\nlode info REPO REV\nlode cat REPO REV\n")?
         return
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "refs" {
+        if path == "" || mode != "" { fail Invalid { why: "usage: lode refs REPO" } }
+        out(listing(references(open_repo(path)?)?)?)?
+        return
+    }
     if command == "cat" || command == "info" {
-        if path == "" || mode == "" || (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO ID" } }
+        if path == "" || mode == "" || (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO REV" } }
         let repo = open_repo(path)?
-        let object = fetch(repo,mode)?
+        let object = fetch(repo,resolve(repo,mode)?)?
         if command == "cat" { std.sys.Stdio.write_out(object.data.view_of())? }
         else { out("${object.kind} ${object.data.len()}\n")? }
         return

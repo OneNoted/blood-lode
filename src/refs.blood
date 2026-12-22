@@ -1,0 +1,82 @@
+namespace lode
+
+fn valid_ref(name: str) -> bool {
+    if !name.starts_with("refs/") || name.ends_with(".") || name.contains("..") || name.contains("@{") { return false }
+    for part in name.split("/") {
+        if part == "" || part.starts_with(".") || part.ends_with(".lock") { return false }
+    }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c <= 32 || c == 127 || c == '~' || c == '^' || c == ':' || c == '?' || c == '*' || c == '[' || c == 92 {
+            return false
+        }
+    }
+    true
+}
+
+fn ref_value(raw: str, width: u64) -> str fails { Invalid } {
+    let text = raw.trim()
+    if text.starts_with("ref: ") {
+        let target = text[5..text.len()]
+        if !valid_ref(target) { fail Invalid { why: "invalid symbolic reference" } }
+        return target
+    }
+    object_name(text,width)?
+}
+
+fn packed_refs(raw: str, width: u64) -> Map<str,str> fails { Invalid } {
+    let refs: Map<str,str> = Map.new()
+    let may_peel = false
+    for line in raw.split("\n") {
+        if line == "" || line.starts_with("#") { continue }
+        if line.starts_with("^") {
+            if !may_peel { fail Invalid { why: "unexpected peeled reference" } }
+            object_name(line[1..line.len()],width)?
+            may_peel = false
+            continue
+        }
+        let pair = line.split(" ")
+        if pair.len() != 2 || !valid_ref(pair[1]) { fail Invalid { why: "malformed packed-refs entry" } }
+        let name = pair[1]
+        if (refs.get(name) ?? "") != "" { fail Invalid { why: "duplicate packed reference $name" } }
+        refs.insert(name,object_name(pair[0],width)?)
+        may_peel = true
+    }
+    refs
+}
+
+fn follow(refs: Map<str,str>, name: str) -> str fails { Invalid } {
+    let current = name
+    for i in 0..32 {
+        let target = refs.get(current) ?? fail Invalid { why: "missing reference $current" }
+        if !target.starts_with("refs/") { return target }
+        current = target
+    }
+    fail Invalid { why: "reference cycle or too many links" }
+}
+
+fn lookup(refs: Map<str,str>, name: str) -> str fails { Invalid } {
+    if name == "HEAD" || name.starts_with("refs/") { return follow(refs,name)? }
+    let found = ""
+    for prefix in ["refs/heads/","refs/tags/","refs/remotes/"] {
+        let key = "$prefix$name"
+        if (refs.get(key) ?? "") == "" { continue }
+        if found != "" { fail Invalid { why: "ambiguous ref, use $found or $key" } }
+        found = key
+    }
+    if found == "" { fail Invalid { why: "unknown revision $name" } }
+    follow(refs,found)?
+}
+
+fn listing(refs: Map<str,str>) -> str fails { Invalid } {
+    let names = refs.keys()
+    names.sort()
+    let bytes: Vec<u8> = []
+    for name in names {
+        let target = refs.get(name) ?? ""
+        if name == "HEAD" && target.starts_with("refs/heads/") && (refs.get(target) ?? "") == "" { continue }
+        let id = follow(refs,name)?
+        bytes.push_str("$id $name\n")
+    }
+    std.text.from_utf8_slice(bytes.view_of()) ?? ""
+}

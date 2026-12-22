@@ -1,0 +1,30 @@
+namespace lode
+
+fn read_refs(repo: Repository, dir: str, depth: u64, mut refs: Map<str,str>) needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if depth > 64 { fail Invalid { why: "too many nested reference directories" } }
+    for entry in std.sys.Fs.list("${repo.dir}/$dir")? {
+        let name = "$dir/${entry.name}"
+        if !valid_ref(name) { continue }
+        let path = "${repo.dir}/$name"
+        let st = std.sys.Fs.stat(path)?
+        if st.kind is .Dir {
+            read_refs(repo,name,depth+1,mut refs)?
+        } else if st.kind is .File {
+            refs.insert(name,ref_value(text_file(path,8192)?,repo.width)?)
+        }
+    }
+}
+
+fn references(repo: Repository) -> Map<str,str> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let path = "${repo.dir}/packed-refs"
+    let raw = if std.sys.Fs.exists(path)? { text_file(path,8388608)? } else { "" }
+    let refs = packed_refs(raw,repo.width)?
+    if directory("${repo.dir}/refs")? { read_refs(repo,"refs",0,mut refs)? }
+    refs.insert("HEAD",ref_value(text_file("${repo.dir}/HEAD",8192)?,repo.width)?)
+    refs
+}
+
+fn resolve(repo: Repository, name: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if name.len() == repo.width && valid_hex(name) { return object_name(name,repo.width)? }
+    lookup(references(repo)?,name)?
+}
