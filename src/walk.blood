@@ -1,0 +1,47 @@
+namespace lode
+
+struct NamedObject { id: str, object: Object }
+
+fn object_text(obj: Object) -> str {
+    std.text.from_utf8_lossy(obj.data.view_of())
+}
+
+fn peel(repo: Repository, value: str) -> NamedObject needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let current = value
+    let expected = ""
+    for i in 0..24 {
+        let obj = fetch(repo,current)?
+        if expected != "" && obj.kind != expected { fail Invalid { why: "tag target has unexpected type" } }
+        if obj.kind != "tag" { return NamedObject { id: current, object: obj } }
+        let link = annotation(object_text(obj),repo.width)?
+        current = link.target
+        expected = link.kind
+    }
+    fail Invalid { why: "too many nested tags" }
+}
+
+fn commit_at(repo: Repository, value: str) -> Commit needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let item = peel(repo,value)?
+    if item.object.kind != "commit" { fail Invalid { why: "expected a commit" } }
+    parse_commit(item.id,object_text(item.object))?
+}
+
+fn log_row(item: Commit) -> str {
+    "${item.id}\t${item.time}\t${item.subject}\n"
+}
+
+fn history(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if limit < 1 || limit > 10000 { fail Invalid { why: "choose 1 to 10000 commits" } }
+    let current = resolve(repo,name)?
+    let seen: Map<str,bool> = Map.new()
+    let bytes: Vec<u8> = []
+    for i in 0..limit {
+        let item = commit_at(repo,current)?
+        if seen.get(item.id) ?? false { fail Invalid { why: "cycle in commit history" } }
+        seen.insert(item.id,true)
+        bytes.push_str(log_row(item))
+        if item.parents.len() == 0 { break }
+        current = item.parents[0]
+    }
+    bytes
+}

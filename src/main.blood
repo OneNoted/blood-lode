@@ -14,11 +14,19 @@ fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let command = std.sys.Env.arg(0) ?? "--help"
     if command == "--help" || command == "-h" {
-        out("lode loose FILE [body]\nlode refs REPO\nlode info REPO REV\nlode cat REPO REV\n")?
+        out("lode loose FILE [body]\nlode refs REPO\nlode log REPO [REV [COUNT]]\nlode info REPO REV\nlode cat REPO REV\n")?
         return
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "log" {
+        if path == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode log REPO [REV [COUNT]]" } }
+        let start = if mode == "" { "HEAD" } else { mode }
+        let count = decimal(std.sys.Env.arg(3) ?? "30")?
+        let rows = history(open_repo(path)?,start,count)?
+        std.sys.Stdio.write_out(rows.view_of())?
+        return
+    }
     if command == "refs" {
         if path == "" || mode != "" { fail Invalid { why: "usage: lode refs REPO" } }
         out(listing(references(open_repo(path)?)?)?)?
