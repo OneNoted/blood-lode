@@ -44,3 +44,54 @@ test "line endings are separate from inline marks" {
     assert word_edits(blank,word_chunks("\r\n")).len() == 0
     assert word_edits(blank,word_chunks("  "))[0].add == 2
 }
+
+test "split review aligns two edits around an inserted neighbor" {
+    let a = "start\n  rainfall = peak(days)\n  wind = gust(days)\nend\n"
+    let b = "start\n rainfall = peak(fresh)\n log(delta)\n wind = gust(fresh)\nend\n"
+    let diff = compare_text(a,b)
+    let budget = PairBudget {}
+    let pairs = pair_lines(diff,mut budget)
+    assert pairs.len() == 2
+    assert pairs[0].left == 1 && pairs[0].right == 1
+    assert pairs[1].left == 2 && pairs[1].right == 3
+    assert pairs[1].edits.len() == 2
+    assert pairs[1].edits[0].drop == 2 && pairs[1].edits[0].add == 1
+}
+
+test "indentation and punctuation do not pair unrelated expressions" {
+    let diff = compare_text("      stage(alpha)\n","      send(beta)\n")
+    let budget = PairBudget {}
+    assert pair_lines(diff,mut budget).len() == 0
+}
+
+test "line alignment never crosses two rewritten statements" {
+    let diff = compare_text("rain(a)\nwind(a)\n","wind(b)\nrain(b)\n")
+    let budget = PairBudget {}
+    let pairs = pair_lines(diff,mut budget)
+    assert pairs.len() == 1 && pairs[0].left != pairs[0].right
+}
+
+test "indentation-only changes remain comparable" {
+    let diff = compare_text("\t}\n","    }\n")
+    let budget = PairBudget {}
+    let pairs = pair_lines(diff,mut budget)
+    assert pairs.len() == 1 && pairs[0].edits[0].add == 4
+}
+
+test "insufficient work budget preserves original spans" {
+    let diff = compare_text("rain(123)\n","rain(234)\n")
+    let budget = PairBudget { cells: 0 }
+    assert pair_lines(diff,mut budget).len() == 0
+    assert diff.edits.len() == 1
+    budget.cells = 1
+    assert pair_lines(diff,mut budget).len() == 1
+    assert pair_lines(diff,mut budget).len() == 0
+}
+
+test "large replacements and huge lines skip detailed pairing" {
+    let huge = std.text.repeat("sample(x) ",400)
+    let block = std.text.repeat("rain(x)\n",80)
+    let budget = PairBudget {}
+    assert pair_lines(compare_text(huge,"$huge!"),mut budget).len() == 0
+    assert pair_lines(compare_text(block,block.replace("x","y")),mut budget).len() == 0
+}

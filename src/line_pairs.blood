@@ -1,0 +1,105 @@
+namespace lode
+
+struct LinePair {
+    left: u64,
+    right: u64,
+    edits: Vec<Splice>,
+}
+
+struct PairBudget {
+    cells: u64 = 50000,
+    bytes: u64 = 2097152,
+    marks: u64 = 30000,
+}
+
+struct LineWords {
+    core: str,
+    chunks: WordChunks,
+    profile: Profile,
+}
+
+fn line_words(line: str) -> LineWords {
+    let chunks = word_chunks(line)
+    let weights = Profile { size: 0 }
+    for word in chunks.words {
+        let c = word.byte(0)
+        if c < 128 && !word_byte(c) { continue }
+        let length = if word.len() > 8 { 8u64 } else { word.len() }
+        let prior = weights.weights.get(word) ?? 0u64
+        weights.weights.insert(word,prior+length)
+        weights.size += length
+    }
+    LineWords { core: line.trim(), chunks: chunks, profile: weights }
+}
+
+fn line_affinity(left: LineWords, right: LineWords) -> u64 {
+    if left.core == right.core { return 100 }
+    let score = similarity(left.profile,right.profile)
+    if score < 35 { 0u64 } else { score }
+}
+
+fn ordered_pairs(old: Vec<LineWords>, fresh: Vec<LineWords>) -> Vec<EqualLine> {
+    let width = fresh.len()+1
+    let scores: Vec<u64> = []
+    let steps: Vec<u8> = []
+    for i in 0..width { scores.push(0u64); steps.push(0u8) }
+    for left in old {
+        scores.push(0u64)
+        steps.push(0u8)
+        for right in fresh {
+            let at = scores.len()
+            let best = scores[at-width]
+            let step = 1u8
+            if scores[at-1] > best { best = scores[at-1]; step = 2u8 }
+            let paired = scores[at-width-1]+line_affinity(left,right)
+            if paired > best { best = paired; step = 3u8 }
+            scores.push(best)
+            steps.push(step)
+        }
+    }
+    let result: Vec<EqualLine> = []
+    let x = old.len()
+    let y = fresh.len()
+    while x != 0 && y != 0 {
+        let step = steps[x*width+y]
+        if step != 2 { x -= 1 }
+        if step != 1 { y -= 1 }
+        if step == 3 { result.push(EqualLine { a: x, b: y }) }
+    }
+    result
+}
+
+fn eligible_lines(lines: [str], mut budget: PairBudget) -> bool {
+    for line in lines {
+        if line.len() > 1024 || line.len() > budget.bytes { return false }
+        budget.bytes -= line.len()
+    }
+    true
+}
+
+fn pair_lines(diff: TextDiff, mut budget: PairBudget) -> Vec<LinePair> {
+    let result: Vec<LinePair> = []
+    for span in diff.edits {
+        let cells = span.drop*span.add
+        if cells == 0 || cells > 1024 || cells > budget.cells { continue }
+        budget.cells -= cells
+        let a = diff.before[span.a..span.a+span.drop]
+        let b = diff.after[span.b..span.b+span.add]
+        if !eligible_lines(a,mut budget) || !eligible_lines(b,mut budget) { continue }
+        let old: Vec<LineWords> = []
+        let fresh: Vec<LineWords> = []
+        for line in a { old.push(line_words(line)) }
+        for line in b { fresh.push(line_words(line)) }
+        let matches = ordered_pairs(old,fresh)
+        let i = matches.len()
+        while i > 0 {
+            i -= 1
+            let hit = matches[i]
+            let edits = word_edits(old[hit.a].chunks,fresh[hit.b].chunks)
+            if edits.len()+1 > budget.marks { return result }
+            budget.marks -= edits.len()+1
+            result.push(LinePair { left: span.a+hit.a, right: span.b+hit.b, edits: edits })
+        }
+    }
+    result
+}
