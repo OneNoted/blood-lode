@@ -54,18 +54,23 @@ fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
     let name = project_title(title)?
     let history = timeline(repo,revision)?
     let take = catalog_limit(history.groups,count)?
+    assemble_catalog(repo,history,take,name,ReviewContext {})?
+}
+
+fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, comparison: ReviewContext)
+    -> Catalog needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let pool = new_pool()
     let limits = ExportLimits {}
     let result = Catalog {
         title: name, tip: history.groups[0].id, total_releases: history.groups.len(),
-        total_commits: history.graph.items.len(), shallow: repo.cuts.len() > 0,
+        total_commits: history.graph.items.len()-comparison.common, comparison: comparison, shallow: repo.cuts.len() > 0,
     }
     for i in 0..take {
         let group = edition(repo,history,history.groups[i],mut pool,mut limits)?
         result.releases.push(group)
     }
     result.activity = activity(result.releases,128)
-    result.history = file_history(result.releases,pool.rows,repo.cuts)?
+    result.history = project_history(result.releases,pool.rows,repo.cuts,comparison)?
     let guide = source_guide(result.releases,pool.rows)
     result.outlines = guide.outlines
     result.symbols = guide.reviews

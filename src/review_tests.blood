@@ -51,3 +51,37 @@ test "endpoint labels allow branch names but suppress local paths and mail" {
         assert review_label(name,branch_id()) == "111111111111"
     }
 }
+
+test "review flags can surround a single display title" {
+    let opts = review_options(["--json","Cloud study","--merge-base"])?
+    assert opts.json && opts.use_base && opts.title == "Cloud study"
+    let plain = review_options([])?
+    assert !plain.json && !plain.use_base && plain.title == "Branch review"
+    for args in [["--json","--json"],["--new"],["two","titles"],["--merge-base","--merge-base"],["mail@example.invalid"]] {
+        let rejected = try { review_options(args)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "independent sides never transfer attribution through equal paths or matching bodies" {
+    let pool = new_pool()
+    let a = stored(mut pool,"a","same\n")?
+    let first = revision_view("left",["root"],[added_view("sample",pool,a)])
+    let second = revision_view("right",["root"],[])
+    let left = one_path("left","right",[first],"sample",a)
+    let right = one_path("right","left",[second],"sample",a)
+    let context = ReviewContext { mode: "direct", sides: [ReviewSide { stop: "root" },ReviewSide { stop: "root" }] }
+    let cuts: Map<str,bool> = Map.new()
+    let trace = project_history([right,left],pool.rows,cuts,context)?
+    assert trace.versions[0][0] == 0 && trace.versions[1][0] == 1
+}
+
+test "an endpoint fully contained in the other history has no exclusive origins" {
+    let pool = new_pool()
+    let a = stored(mut pool,"a","same\n")?
+    let endpoint = one_path("base","tip",[],"sample",a)
+    let context = ReviewContext { mode: "direct", sides: [ReviewSide { stop: "base" }] }
+    let cuts: Map<str,bool> = Map.new()
+    let trace = project_history([endpoint],pool.rows,cuts,context)?
+    assert trace.nodes.len() == 1 && trace.versions[0][0] == 0
+}

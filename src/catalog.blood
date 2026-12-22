@@ -31,6 +31,7 @@ struct Catalog {
     shallow: bool,
     redacted: u64 = 0,
     omitted: u64 = 0,
+    comparison: ReviewContext = ReviewContext {},
     releases: Vec<Edition> = [],
     activity: Vec<Activity> = [],
     history: FileHistory = FileHistory {},

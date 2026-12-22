@@ -74,6 +74,10 @@ fn apply_commit(mut state: WorkingHistory, release: u64, commit: u64, files: Vec
 }
 
 fn file_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,bool>) -> FileHistory fails { Invalid } {
+    project_history(releases,bodies,cuts,ReviewContext {})?
+}
+
+fn project_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,bool>, context: ReviewContext) -> FileHistory fails { Invalid } {
     let state = WorkingHistory {}
     state.data.nodes.push(Footprint {})
     for r in releases { state.data.versions.push([]) }
@@ -81,6 +85,10 @@ fn file_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,bool
     while n > 0 {
         n -= 1
         let group = releases[n]
+        if context.mode != "" {
+            state.live = Map.new()
+            group.base = context.sides[n].stop
+        }
         let chain = first_parent_steps(group)?
         let left = chain.len()
         while left > 0 {
