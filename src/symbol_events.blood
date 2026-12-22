@@ -1,0 +1,90 @@
+namespace lode
+
+struct Binding {
+    file: u64,
+    path: str,
+    item: Definition,
+    form: Form,
+}
+
+struct SymbolEvent {
+    code: str,
+    kind: str,
+    name: str,
+    before: u64 = 0,
+    after: u64 = 0,
+    old_line: u64 = 0,
+    new_line: u64 = 0,
+}
+
+fn bind_items(mut result: Vec<Binding>, path: str, file: u64, source: Analysis) {
+    for i in 0..source.forms.len() {
+        let item = source.outline.items[i]
+        result.push(Binding { file: file, path: path, item: item, form: source.forms[i] })
+    }
+}
+
+fn binding_key(binding: Binding, local: bool) -> str {
+    let item = binding.item
+    let name = "${item.kind}:${item.name}"
+    if local { "${binding.path.len()}:${binding.path}$name" } else { name }
+}
+
+struct Pairings {
+    destinations: Vec<u64> = [],
+    matched: Vec<bool> = [],
+}
+
+fn pair_symbols(old: Vec<Binding>, new: Vec<Binding>, local: bool, mut pairs: Pairings) {
+    let from: Map<str,u64> = Map.new()
+    let to: Map<str,u64> = Map.new()
+    for i in 0..old.len() {
+        if pairs.destinations[i] < new.len() { continue }
+        let key = binding_key(old[i],local)
+        let at = if from.contains(key) { old.len() } else { i }
+        from.insert(key,at)
+    }
+    for i in 0..new.len() {
+        if pairs.matched[i] { continue }
+        let key = binding_key(new[i],local)
+        let at = if to.contains(key) { new.len() } else { i }
+        to.insert(key,at)
+    }
+    for key in from.keys() {
+        let a = from.get(key) ?? continue
+        let b = to.get(key) ?? continue
+        if a == old.len() || b == new.len() { continue }
+        pairs.destinations[a] = b
+        pairs.matched[b] = true
+    }
+}
+
+fn symbol_events(old: Vec<Binding>, new: Vec<Binding>) -> Vec<SymbolEvent> {
+    let pairs = Pairings {}
+    for item in old { pairs.destinations.push(new.len()) }
+    for item in new { pairs.matched.push(false) }
+    pair_symbols(old,new,true,mut pairs)
+    pair_symbols(old,new,false,mut pairs)
+    let events: Vec<SymbolEvent> = []
+    for i in 0..old.len() {
+        let a = old[i]
+        let index = pairs.destinations[i]
+        let event = SymbolEvent { code: "D", name: a.item.name, kind: a.item.kind, before: a.file, old_line: a.item.line }
+        if index != new.len() {
+            let b = new[index]
+            let code = changed_form(a.form,b.form)
+            if a.path != b.path { code = "R$code" }
+            if code == "" { continue }
+            event.code = code
+            event.after = b.file
+            event.new_line = b.item.line
+        }
+        events.push(event)
+    }
+    for i in 0..new.len() {
+        if pairs.matched[i] { continue }
+        let b = new[i]
+        events.push(SymbolEvent { code: "A", name: b.item.name, kind: b.item.kind, after: b.file, new_line: b.item.line })
+    }
+    events
+}

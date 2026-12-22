@@ -1,0 +1,44 @@
+namespace lode
+
+fn bindings(path: str, file: u64, text: str) -> Vec<Binding> fails { Invalid } {
+    let source = analyze_blood(text)?
+    let result: Vec<Binding> = []
+    bind_items(mut result,path,file,source)
+    result
+}
+
+test "a file split preserves moved symbols and still classifies their edits" {
+    let old = bindings("gauge",0,"namespace rain\nfn dry() {} fn wet() {} fn ice() {}")?
+    let fresh = bindings("gauge",0,"namespace rain\nfn dry() {} fn snow() {}")?
+    bind_items(mut fresh,"weather",1,analyze_blood("namespace rain\nfn wet() {} fn ice(t: u8) {}")?)
+    let diff = symbol_events(old,fresh)
+    assert diff.len() == 3
+    assert diff[0].code == "R" && diff[0].name == "rain.wet" && diff[0].before == 0 && diff[0].after == 1
+    assert diff[1].code == "RS" && diff[1].name == "rain.ice"
+    assert diff[2].code == "A" && diff[2].name == "rain.snow" && diff[2].old_line == 0
+}
+
+test "identical private names prefer the same file before pairing cross-file candidates" {
+    let old = bindings("a",0,"priv fn wet() { 1 }")?
+    bind_items(mut old,"b",1,analyze_blood("priv fn wet() { 2 }")?)
+    let fresh = bindings("b",1,"priv fn wet() { 3 }")?
+    bind_items(mut fresh,"c",2,analyze_blood("priv fn wet() { 1 }")?)
+    let diff = symbol_events(old,fresh)
+    assert diff.len() == 2 && diff[0].code == "R" && diff[0].before == 0 && diff[0].after == 2
+    assert diff[1].code == "M" && diff[1].before == 1 && diff[1].after == 1
+}
+
+test "ambiguous destinations and different kinds remain separate" {
+    let old = bindings("old",0,"fn wet() {} struct Depth {}")?
+    let fresh = bindings("east",1,"fn wet() {} enum Depth {}")?
+    bind_items(mut fresh,"west",2,analyze_blood("fn wet() {}")?)
+    let diff = symbol_events(old,fresh)
+    assert diff.len() == 5 && diff[0].code == "D" && diff[1].code == "D"
+    assert diff[2].code == "A" && diff[4].code == "A"
+}
+
+test "unchanged declarations can move within a file without producing events" {
+    let old = bindings("rain",0,"fn wet() {} fn dry() {}")?
+    let fresh = bindings("rain",0,"fn dry() {}\n\nfn wet() {}")?
+    assert symbol_events(old,fresh).len() == 0
+}
