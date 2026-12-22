@@ -26,6 +26,8 @@ Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v
 
 **Review Blood declarations.** Run `mise run run -- symbol-diff build/rainfall v2 v4` or open Symbols. Search for `@wet` or `:tenths` within the selected release. See the [declaration guide](docs/releases/v0.9.0.md) for change codes and limits. Run `mise run test-symbols` for a check against two executable packages.
 
+**Compare arbitrary endpoints.** Run `mise run review -- build/rainfall v2 v4 Rainfall > build/review.html`. The [branch review guide](docs/releases/v0.10.0.md) covers direct comparisons, merge bases and graph navigation. Run `mise run test-review` to check both views against Git.
+
 ## Walk a small history
 
 ```sh
@@ -88,6 +90,8 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `packs REPO [objects]` | Pack identifiers, object counts and file sizes. Add objects for offsets, stored lengths and decimal CRC32 values |
 | `refs REPO` | Sorted object names and references, including HEAD when it exists |
 | `rev REPO REV[:PATH]` | Resolve a ref, ancestry expression, full name, unique prefix or path to a full ID |
+| `graph REPO [REV [COUNT]]` | Labeled Unicode graph over the same revisions and ranges as walk |
+| `review REPO LEFT RIGHT [TITLE] [--merge-base] [--json]` | Offline comparison of two snapshots and their unique commits |
 | `walk REPO [REV [COUNT]]` | Child-before-parent walk with parent IDs, committer timestamp and subject. Use --all or a two- or three-dot range in place of REV |
 | `count REPO LEFT RIGHT` | Count commits unique to each endpoint |
 | `bases REPO LEFT RIGHT` | Full IDs of all best common ancestors |
