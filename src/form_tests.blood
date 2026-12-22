@@ -1,0 +1,43 @@
+namespace lode
+
+fn form_of(text: str) -> Form fails { Invalid } {
+    let source = analyze_blood(text)?
+    assert source.forms.len() == 1 && source.outline.items.len() == 1
+    source.forms[0]
+}
+
+test "textual formatting and comments do not create symbol changes" {
+    let a = form_of("fn sample(a:u64)->u64 { a+1 }")?
+    let b = form_of("\n fn sample( a : u64 ) -> u64 { a /* old */ + 1 }")?
+    assert changed_form(a,b) == ""
+    let changed = form_of("fn sample(a:u64)->u64 { a+2 }")?
+    assert changed_form(a,changed) == "M"
+    let contract = form_of("fn sample(a:u64)->u64 fails { Empty } { a+2 }")?
+    assert changed_form(changed,contract) == "S"
+}
+
+test "struct fields and service members affect the interface" {
+    let a = form_of("struct Level { value: u64 }")?
+    let b = form_of("struct Level { value: i64 }")?
+    assert changed_form(a,b) == "S"
+    let host = form_of("service Read { fn wet() -> bool }")?
+    let extended = form_of("service Read { fn wet() -> bool fn dry() -> bool }")?
+    assert changed_form(host,extended) == "S"
+}
+
+test "constant values and token boundaries stay distinguishable" {
+    let a = form_of("const rain: str = \"ab\"")?
+    let b = form_of("const rain: str = \"a b\"")?
+    assert changed_form(a,b) == "M"
+    let joined = form_of("fn x() { ab c }")?
+    let split = form_of("fn x() { a bc }")?
+    assert changed_form(joined,split) == "M"
+}
+
+test "matching truncated labels cannot hide a change at the tail of a signature" {
+    let args = std.text.repeat("unit: u64, ",64)
+    let a = analyze_blood("fn tide($args) -> u64 { 0 }")?
+    let b = analyze_blood("fn tide($args) -> i64 { 0 }")?
+    assert a.outline.items[0].signature == b.outline.items[0].signature
+    assert changed_form(a.forms[0],b.forms[0]) == "S"
+}
