@@ -63,13 +63,17 @@ fn description(tag: TagDistance, short: str, options: DescribeOptions) -> str fa
     "${tag.name}-${tag.distance}-g$short"
 }
 
+fn description_object(tag: TagDistance, tip: str) -> str {
+    if tag.distance == 0 && tag.target != "" { tag.target } else { tip }
+}
+
 fn describe(repo: Repository, options: DescribeOptions) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let tip = start_commit(repo,options.name)?
     let graph = reachable(repo,[tip])?
     let tags = tag_targets(repo)?
     let tag = nearest_tag(graph,tip,tags,options.light,options.first)?
     let need = if tag.name == "" { options.always } else { options.width > 0 && (tag.distance > 0 || options.long) }
-    let short = if need { unique_prefix(repo,tip,options.width)? } else { "" }
+    let short = if need { unique_prefix(repo,description_object(tag,tip),options.width)? } else { "" }
     description(tag,short,options)?
 }
 

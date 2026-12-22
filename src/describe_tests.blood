@@ -154,3 +154,23 @@ test "branch and tag selections cannot be combined" {
     let bad = try { containment_options(["--tags","--branches"])?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "a nested tag keeps its direct target for exact descriptions only" {
+    let graph = topology(diamond())?
+    let tag = signed_tag("outer","west",9)
+    tag.note.target = "inner"
+    for first in [false,true] {
+        let exact = nearest_tag(graph,"west",[tag],false,first)?
+        assert exact.id == "west" && exact.distance == 0
+        assert description_object(exact,"west") == "inner"
+        let nearby = nearest_tag(graph,"tip",[tag],false,first)?
+        assert nearby.distance > 0 && description_object(nearby,"tip") == "tip"
+    }
+}
+
+test "lightweight tags and always mode use the commit itself" {
+    let graph = topology(diamond())?
+    let tag = TagTarget { name: "light", id: "tip", kind: "commit" }
+    assert description_object(nearest_tag(graph,"tip",[tag],true,false)?,"tip") == "tip"
+    assert description_object(TagDistance {},"tip") == "tip"
+}

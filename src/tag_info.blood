@@ -2,6 +2,7 @@ namespace lode
 
 struct TagNote {
     annotated: bool = false,
+    target: str = "",
     time: u64 = 0,
     subject: str = "",
 }

@@ -3,6 +3,7 @@ namespace lode
 struct TagDistance {
     name: str = "",
     id: str = "",
+    target: str = "",
     distance: u64 = 0,
 }
 
@@ -37,7 +38,7 @@ fn trunk_tag(graph: Graph, tip: str, labels: Map<str,TagTarget>) -> TagDistance 
         let i = graph.index.get(id) ?? fail Invalid { why: "missing first-parent commit" }
         if labels.contains(id) {
             let tag = labels.get(id) ?? fail Invalid { why: "missing label" }
-            return TagDistance { name: tag.name, id: id, distance: distance }
+            return TagDistance { name: tag.name, id: id, target: tag.note.target, distance: distance }
         }
         let parents = graph.items[i].parents
         if parents.len() == 0 { break }
@@ -101,7 +102,7 @@ fn nearest_tag(graph: Graph, tip: str, tags: Vec<TagTarget>, include_light: bool
         let tag = labels.get(id) ?? fail Invalid { why: "missing candidate label" }
         let distance = border.total-ancestors_of(graph,candidate,mut marks,mut budget)?
         if best.name == "" || distance < best.distance {
-            best = TagDistance { name: tag.name, id: id, distance: distance }
+            best = TagDistance { name: tag.name, id: id, target: tag.note.target, distance: distance }
         }
     }
     best
