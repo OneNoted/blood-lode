@@ -11,3 +11,25 @@ fn scoped_files(repo: Repository, tree: str, path: str, mut store: TreeStore) ->
     descend(repo,item.id,"$path/",0,mut output,mut visits,mut store)?
     output
 }
+
+fn scoped_changes(repo: Repository, left: str, right: str, path: str, mut store: TreeStore)
+    -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if path == "" { return stored_changes(repo,left,right,mut store)? }
+    if left == right { return [] }
+    let old = stored_path(repo,left,path,mut store)?
+    let new = stored_path(repo,right,path,mut store)?
+    let items: Vec<Change> = []
+    let before = local_path(old,"")
+    let after = local_path(new,"")
+    let code = change_kind(before,after)
+    if (before.id != "" || after.id != "") && code != "" { items.push(Change { code: code, before: before, after: after }) }
+    let a = if old.kind == "tree" { old.id } else { "" }
+    let b = if new.kind == "tree" { new.id } else { "" }
+    for change in stored_changes(repo,a,b,mut store)? {
+        items.push(Change {
+            code: change.code, before: local_path(change.before,"$path/"),
+            after: local_path(change.after,"$path/"),
+        })
+    }
+    items
+}

@@ -37,7 +37,7 @@ fn pickaxe(repo: Repository, options: Pickaxe) -> Vec<u8> needs { std.sys.Fs } f
     for i in order {
         let commit = graph.items[i]
         let base = if commit.parents.len() == 0 { "" } else { bound_tree(graph,commit.parents[0])? }
-        let changes = stored_changes(repo,base,commit.tree,mut cache.sources.trees)?
+        let changes = scoped_changes(repo,base,commit.tree,options.search.path,mut cache.sources.trees)?
         cache.changes += changes.len()
         if cache.changes > 1000000 { fail Invalid { why: "over one million file changes, choose a smaller range" } }
         for item in search_changes(changes,options.search.path) {

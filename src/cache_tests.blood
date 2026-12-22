@@ -120,3 +120,28 @@ test "cached file history resolves just the previous path before attempting a re
     let change = previous_file(cached_fixture(),item,"old","next",true,mut store)?
     assert change.code == "M" && change.before.id == branch_id()
 }
+
+test "scoped changes visit just the requested tree and preserve path names" {
+    let store = scoped_store()
+    let repo = cached_fixture()
+    let items = scoped_changes(repo,"old","next","src",mut store)?
+    assert items.len() == 3
+    assert items[0].before.path == "src/rain" && items[0].after.path == "src/rain"
+    assert items[1].after.path == "src/snow" && items[2].before.path == "src/wind"
+    let one = scoped_changes(repo,"old","next","src/wind",mut store)?
+    assert one.len() == 1 && one[0].code == "D"
+    assert scoped_changes(repo,"old","next","src/nothing",mut store)?.len() == 0
+}
+
+test "scoped root additions and file-to-directory transitions retain both sides" {
+    let store = scoped_store()
+    let repo = cached_fixture()
+    store.nodes.insert("file",[blob("src",branch_id())])
+    let from = scoped_changes(repo,"file","next","src",mut store)?
+    assert from.len() == 3
+    assert from[0].before.path == "src" && from[0].code == "D" && from[1].code == "A"
+    let to = scoped_changes(repo,"next","file","src",mut store)?
+    assert to[0].after.path == "src" && to[0].code == "A" && to[1].code == "D"
+    let root = scoped_changes(repo,"","old","src",mut store)?
+    assert root.len() == 2 && root[1].after.path == "src/wind"
+}

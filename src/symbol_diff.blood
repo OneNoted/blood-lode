@@ -43,7 +43,7 @@ fn compare_symbols(repo: Repository, files: Vec<Change>, scope: str, mut store: 
 fn symbol_diff(repo: Repository, left: str, right: str, scope: str) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if scope != "" && !valid_path(scope) { fail Invalid { why: "expected a relative source path" } }
     let store = TreeStore {}
-    let changes = stored_changes(repo,selected_tree(repo,left)?,selected_tree(repo,right)?,mut store)?
+    let changes = scoped_changes(repo,selected_tree(repo,left)?,selected_tree(repo,right)?,scope,mut store)?
     let events = compare_symbols(repo,changes,scope,mut store)?
     event_rows(events,changes)
 }
