@@ -1,0 +1,75 @@
+namespace lode
+
+struct Entry {
+    mode: str,
+    kind: str,
+    id: str,
+    path: str,
+}
+
+fn entry_kind(mode: str) -> str fails { Invalid } {
+    if mode == "040000" { return "tree" }
+    if mode == "160000" { return "commit" }
+    if mode == "100644" || mode == "100755" || mode == "120000" { return "blob" }
+    fail Invalid { why: "unsupported tree mode" }
+}
+
+fn tree_items(data: [u8], width: u64) -> Vec<Entry> fails { Invalid } {
+    let entries: Vec<Entry> = []
+    let names: Map<str,bool> = Map.new()
+    let pos = 0u64
+    while pos < data.len() {
+        let start = pos
+        while pos < data.len() && data[pos] != 0 { pos += 1 }
+        let end = pos+1+width/2
+        if end > data.len() { fail Invalid { why: "truncated tree entry" } }
+        let text = std.text.from_utf8_slice(data[start..pos]) ?? fail Invalid { why: "non-UTF-8 tree entry" }
+        let field = text.split_once(" ") ?? fail Invalid { why: "missing tree entry name" }
+        let mode = if field.before == "40000" { "040000" } else { field.before }
+        let name = field.after
+        if name == "" || name == "." || name == ".." || name.contains("/") { fail Invalid { why: "invalid tree entry name" } }
+        if names.get(name) ?? false { fail Invalid { why: "duplicate tree entry" } }
+        names.insert(name,true)
+        let id = std.enc.hex_str(data[pos+1..end])
+        entries.push(Entry { mode: mode, kind: entry_kind(mode)?, id: id, path: name })
+        pos = end
+    }
+    entries
+}
+
+fn display_path(path: str) -> str {
+    let quoted = false
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b < 32 || b == 34 || b == 92 || b >= 127 { quoted = true; break }
+    }
+    if !quoted { return path }
+    let out: Vec<u8> = [34u8]
+    for i in 0..path.len() {
+        let b = path.byte(i)
+        if b >= 32 && b <= 126 {
+            if b == 34 || b == 92 { out.push(92u8) }
+            out.push(b)
+        } else {
+            out.push(92u8)
+            if b >= 7 && b <= 13 { out.push("abtnvfr".byte(b.to_u64()-7)) }
+            else {
+                out.push(48u8+b/64u8)
+                out.push(48u8+b/8u8%8u8)
+                out.push(48u8+b%8u8)
+            }
+        }
+    }
+    out.push(34u8)
+    std.text.from_utf8_slice(out.view_of()) ?? ""
+}
+
+fn tree_rows(entries: Vec<Entry>, nul: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for item in entries {
+        out.push_str("${item.mode} ${item.kind} ${item.id}\t")
+        if nul { out.push_str(item.path); out.push(0u8) }
+        else { out.push_str(display_path(item.path)); out.push(10u8) }
+    }
+    out
+}
