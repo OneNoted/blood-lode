@@ -101,13 +101,13 @@ function items() {
   if (state.tab==="Symbols") return report.symbols[state.r].events
   return scope().changes.files
 }
-function navigate(r,tab="Changes",c=-1,f=0,side="diff",line=0) {
+function navigate(r,tab="Changes",c=-1,f="",side="diff",line=0) {
   const hash="#"+[r,tab,c,f,side,line].join("/")
   if (location.hash===hash) draw()
   else location.hash=hash
 }
 function selectFile(i) {
-  navigate(state.r,state.tab,state.c,i)
+  navigate(state.r,state.tab,state.c,i,state.side==="split"?"split":"diff")
 }
 function openCommit(r,c) {
   navigate(r,"Changes",c)
@@ -118,7 +118,11 @@ function readState() {
   const release=index(r,releases)
   const tab=modes.includes(t)?t:"Changes"
   const id=tab==="Changes"?index(c,releases[release].commits,-1):-1
-  const side=tab==="Source" && ["history","blame"].includes(s)?s:tab==="Changes" && ["before","after"].includes(s)?s:"diff"
+  const side=tab==="Source" && ["history","blame"].includes(s)?s:tab==="Changes" && ["before","after","split"].includes(s)?s:"diff"
   state={r:release,tab,c:id,side,line:/^\d+$/.test(n)?Number(n):0}
-  state.f=index(f,items())
+  const files=items()
+  const primary=tab==="Changes" && !f ? files.findIndex(file=>
+    file.lang==="Blood" && file.path!=="package.blood" && !file.path.endsWith("_tests.blood") && file.hunks.length
+  ) : -1
+  state.f=index(f,files,Math.max(0,primary))
 }

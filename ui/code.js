@@ -21,7 +21,8 @@ function highlight(node,text,lang) {
 }
 function lines(body) {
   if (!body.text) return []
-  return body.text.replace(/\n$/,"").split("\n").map(line=>line.replace(/\r$/,""))
+  const values=body.text.replace(/\r?\n$/,"").split("\n")
+  return values.map((value,i)=>i===values.length-1?value:value.replace(/\r$/,""))
 }
 function line(a,b,value,kind,lang) {
   const row=put("div","line "+kind)
@@ -31,28 +32,6 @@ function line(a,b,value,kind,lang) {
   highlight(code,value,lang)
   row.append(put("span","mark",kind==="addition"?"+":kind==="deletion"?"−":""),code)
   return row
-}
-function* changes(file) {
-  const before=bodies[file.from],after=bodies[file.to]
-  const old=lines(before),now=lines(after)
-  for (const h of file.hunks) {
-    const header="@@ −"+(h.left+(h.left<h.end_left?1:0))+","+(h.end_left-h.left)+" +"+(h.right+(h.right<h.end_right?1:0))+","+(h.end_right-h.right)+" @@"
-    yield put("div","hunk",header)
-    let a=h.left,b=h.right
-    for (let i=h.first;i<h.stop;i++) {
-      const edit=file.spans[i]
-      while (a<edit.a) yield line(++a,b+1,now[b++],"context",file.lang)
-      for (let j=0;j<edit.drop;j++) {
-        yield line(a+1,"",old[a++],"deletion",file.lang)
-        if (a===old.length && !before.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
-      }
-      for (let j=0;j<edit.add;j++) {
-        yield line("",b+1,now[b++],"addition",file.lang)
-        if (b===now.length && !after.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
-      }
-    }
-    while (a<h.end_left) yield line(++a,b+1,now[b++],"context",file.lang)
-  }
 }
 function tipVersion() {
   return report.history.versions[state.r][state.f]
@@ -131,7 +110,7 @@ function* source(body,lang) {
 function showCode(stream) {
   const pane=put("div","pane")
   pane.tabIndex=0
-  const listing=put("div","listing")
+  const listing=put("div",state.side==="split"?"listing split":"listing")
   pane.append(listing)
   $("view").append(pane)
   const more=action("load","Show more lines",()=>append(700))
@@ -193,8 +172,8 @@ function details() {
   const isChange=state.tab==="Changes"
   if (isChange) {
     const group=put("div","sides")
-    for (const [key,label,ok] of [["diff","Diff",true],["before","Before",file.from],["after","After",file.to]]) {
-      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key))
+    for (const [key,label,ok] of [["diff","Diff",true],["before","Before",file.from],["after","After",file.to],["split","Split",file.hunks.length]]) {
+      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key,["diff","split"].includes(state.side) && ["diff","split"].includes(key)?state.line:0))
       b.disabled=!ok
       group.append(b)
     }
@@ -209,11 +188,12 @@ function details() {
     const target=entry().files.findIndex(f=>f.traceable && f.path===file.path && f.source===file.to)
     if (target!==-1) meta.append(action("link jump","Source",()=>navigate(state.r,"Source",-1,target)))
   }
-  if (isChange && state.side==="diff") {
+  if (isChange && ["diff","split"].includes(state.side)) {
     meta.append(put('span','',file.lang))
     if (file.from && file.to && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
     else meta.append(file.to?file.mode:file.prior_mode)
     meta.append(volume(file))
+    if (file.hunks.length>1) meta.append(hunkPicker(file))
     if (file.hunks.length) return showCode(changes(file))
     view.append(put("p","quiet",unavailable[file.status]||"No changed lines available."))
   } else {
@@ -285,4 +265,148 @@ function outlinePicker(meta,file) {
   }
   picker.onchange=()=>navigate(state.r,state.tab,-1,state.f,state.side==="blame"?"blame":"diff",Number(picker.value))
   meta.append(picker)
+}
+const bytes=new TextEncoder()
+const utf8=new TextDecoder("utf-8",{ignoreBOM:true})
+function patchLine(file,a,b,text,kind,pair) {
+  const split=state.side==="split"
+  const row=split?line(null,a||b,text,kind,file.lang):line(a,b,text,kind,file.lang)
+  const left=kind==="deletion" || kind==="context" && !b
+  const numbers=row.querySelectorAll(".number")
+  numbers.forEach((number,i)=>{
+    const before=split?left:i===0
+    const n=before?a:b
+    if (!n) return
+    const side=before?"before":"after"
+    const button=action("number anchor",String(n),()=>navigate(state.r,state.tab,state.c,state.f,side,n))
+    button.title="Open "+side+" line "+n
+    number.replaceWith(button)
+  })
+  if (pair?.edits.length) {
+    const node=row.querySelector(".token")
+    const data=bytes.encode(text)
+    let pos=0
+    node.replaceChildren()
+    const slice=(end,marked=false)=>{
+      if (pos<end) {
+        const part=put(marked?"mark":"span")
+        highlight(part,utf8.decode(data.subarray(pos,end)),file.lang)
+        node.append(part)
+      }
+      pos=end
+    }
+    for (const edit of pair.edits) {
+      slice(left?edit.a:edit.b)
+      slice(pos+(left?edit.drop:edit.add),true)
+    }
+    slice(data.length)
+  }
+  return row
+}
+function doubleLine(left,right) {
+  const row=put("div","parallel")
+  row.append(left||put("div","blank"),right||put("div","blank"))
+  return row
+}
+function contextLine(file,a,b,value) {
+  if (state.side!=="split") return patchLine(file,a,b,value,"context")
+  const left=patchLine(file,a,"",value,"context")
+  return doubleLine(left,patchLine(file,"",b,value,"context"))
+}
+function gap(file,a,b,end,values) {
+  let first=a
+  const label=()=> "Show "+unit(Math.min(80,end-first),"unchanged line")+(end-first>80?" of "+count(end-first):"")
+  const button=action("gap",label(),()=>{
+    const stop=Math.min(end,first+80)
+    const rows=document.createDocumentFragment()
+    while (first<stop) {
+      rows.append(contextLine(file,first+1,b+first-a+1,values[first]))
+      first++
+    }
+    button.before(rows)
+    if (first===end) button.remove()
+    else button.textContent=label()
+  })
+  return button
+}
+function chooseHunk(i) {
+  navigate(state.r,state.tab,state.c,state.f,state.side,i+1)
+}
+function hunkPicker(file) {
+  const picker=put("select","outline")
+  picker.setAttribute("aria-label","Jump to change")
+  file.hunks.forEach((h,i)=>{
+    const first=file.spans[h.first]
+    const line=first.add?"new line "+(first.b+1):"old line "+(first.a+1)
+    picker.add(new Option("Hunk "+(i+1)+" · "+line,String(i)))
+  })
+  picker.value=String(hunkStart(file))
+  picker.onchange=()=>chooseHunk(Number(picker.value))
+  return picker
+}
+function hunkStart(file) {
+  return state.line>0 && state.line<=file.hunks.length?state.line-1:0
+}
+function* changes(file) {
+  const before=bodies[file.from],after=bodies[file.to]
+  const old=lines(before),now=lines(after)
+  const start=hunkStart(file)
+  const left=new Map(file.pairs.map(p=>[p.left,p]))
+  const right=new Map(file.pairs.map(p=>[p.right,p]))
+  const oldLines=before.text.split("\n"),newLines=after.text.split("\n")
+  const ending=(values,i)=>i===values.length-1?"EOF":values[i].endsWith("\r")?"CRLF":"LF"
+  function changed(i,negative) {
+    const pair=negative?left.get(i):right.get(i)
+    const row=negative?patchLine(file,i+1,"",old[i],"deletion",pair):patchLine(file,"",i+1,now[i],"addition",pair)
+    if (pair) {
+      const was=ending(oldLines,pair.left),next=ending(newLines,pair.right)
+      if (was!==next) row.append(put("small","lineEnding",negative?was:next))
+    }
+    return row
+  }
+  const remove=i=>changed(i,true)
+  const add=i=>changed(i,false)
+  const split=state.side==="split"
+  let a=0,b=0
+  if (start) {
+    yield action("gap","Show earlier hunks",()=>chooseHunk(0))
+    a=file.hunks[start-1].end_left
+    b=file.hunks[start-1].end_right
+  }
+  for (let k=start;k<file.hunks.length;k++) {
+    const h=file.hunks[k]
+    if (h.left>a) yield gap(file,a,b,h.left,old)
+    const header="@@ −"+(h.left+(h.left<h.end_left?1:0))+","+(h.end_left-h.left)+" +"+(h.right+(h.right<h.end_right?1:0))+","+(h.end_right-h.right)+" @@"
+    const link=action("hunk",header,()=>chooseHunk(k))
+    link.title="Link to hunk "+(k+1)
+    yield link
+    a=h.left
+    b=h.right
+    for (let i=h.first;i<h.stop;i++) {
+      const edit=file.spans[i]
+      while (a<edit.a) yield contextLine(file,++a,b+1,now[b++])
+      const endA=a+edit.drop,endB=b+edit.add
+      if (split) {
+        while (a<endA) {
+          const pair=left.get(a)
+          if (pair) {
+            while (b<pair.right) yield doubleLine(null,add(b++))
+            yield doubleLine(remove(a++),add(b++))
+          } else yield doubleLine(remove(a++),null)
+        }
+        while (b<endB) yield doubleLine(null,add(b++))
+      } else {
+        while (a<endA) yield remove(a++)
+        while (b<endB) yield add(b++)
+      }
+      const noLeft=edit.drop && a===old.length && !before.text.endsWith("\n")
+      const noRight=edit.add && b===now.length && !after.text.endsWith("\n")
+      if (noLeft || noRight) {
+        const side=noLeft && noRight?"both versions":noLeft?"before":"after"
+        yield put("div","eof","No newline at end of file · "+side)
+      }
+    }
+    while (a<h.end_left) yield contextLine(file,++a,b+1,now[b++])
+  }
+  if (a<old.length) yield gap(file,a,b,old.length,old)
 }

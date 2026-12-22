@@ -73,3 +73,6 @@ run = "python3 tools/cloudbank.py"
 
 [tasks."test-notes"]
 run = "python3 tools/verify_notes.py"
+
+[tasks."test-words"]
+run = "python3 tools/verify_words.py"

@@ -5,7 +5,7 @@ function historyRail() {
   releases.forEach((r,i)=>{
     const row=put("div","stone")
     const current=i===state.r
-    const btn=action("release"+(current?" current":""),"",()=>navigate(i))
+    const btn=action("release"+(current?" current":""),"",()=>navigate(i,state.tab==="Notes"?"Notes":"Changes"))
     btn.append(put("b","",label(r)),put("time","",stamp(r,false)))
     btn.title=label(r)+" · "+stamp(r)+" · "+r.subject
     if (current) btn.setAttribute("aria-current","true")
@@ -24,7 +24,7 @@ function historyRail() {
     if (r.commits.length>5) box.append(action("more","All "+unit(r.commits.length,"commit"),()=>navigate(i,"Commits")))
     row.append(box)
   })
-  nav.querySelector(".current")?.scrollIntoView({block:"nearest"})
+  nav.querySelector(".current")?.scrollIntoView({block:"nearest",inline:"center"})
 }
 function chart() {
   if (reviewing) return comparisonSummary()
@@ -75,7 +75,7 @@ function overview() {
   document.title=report.title+" · "+label(r)+" · Lode"
   $("tabs").replaceChildren()
   modes.forEach((name,i)=>{
-    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code","tag","file"][i])
+    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:""),["diff","clock","code","tag","file"][i])
     if (name!=="Notes") b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length,report.symbols[state.r].events.length][i])))
     if (name===state.tab) b.setAttribute("aria-current","page")
     $("tabs").append(b)
@@ -157,7 +157,7 @@ function paths(scroll=false) {
     nav.append(b)
   })
   if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
-  if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest"})
+  if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest",inline:"center"})
 }
 function trackGraphic(diagram,index) {
   const shape=diagram.rows[index]

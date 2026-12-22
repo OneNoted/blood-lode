@@ -320,3 +320,22 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .releaseNotes { padding:12px 16px 38px }
   .bodyText { font-size:14px }
 }
+.line mark { color:inherit; border-radius:2px; padding:2px 0 }
+.addition mark { background:color-mix(in srgb,var(--up) 28%,var(--mint)) }
+.deletion mark { background:color-mix(in srgb,var(--down) 30%,var(--rose)) }
+.pane .hunk,.gap { display:block; min-width:100%; text-align:left; border-radius:0 }
+.gap { padding:5px 16px; font-size:12px; color:var(--muted); font-weight:500; background:var(--base) }
+.gap:hover,.pane .hunk:hover { color:var(--violet); background:var(--wash) }
+.split { width:100%; font-size:12px; min-width:590px }
+.parallel { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.parallel .blank { background:var(--rail) }
+.parallel>:first-child { border-right:1px solid var(--rule) }
+.parallel .number { flex:none; width:4ch; align-items:start; font-size:11px }
+.parallel .mark { flex:none; width:2.3ch }
+.parallel .token { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; padding-right:8px }
+@media(max-width:950px) {
+  .tools { flex-wrap:wrap }
+  .tools .filePath { min-width:80px }
+  .tools .side { padding-inline:6px }
+}
+.lineEnding { color:var(--muted); font:11px/1.65 var(--mono); align-self:center; padding:0 6px; border:1px solid var(--rule); border-radius:4px; background:var(--paper); margin-inline-end:5px }
