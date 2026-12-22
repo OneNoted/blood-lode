@@ -58,6 +58,15 @@ mise run run -- diff build/rainfall v2 v3 --similar
 
 [Rainfall](docs/releases/v0.5.0.md) follows one instrument across versions, including an edited rename. Run `mise run test-lineage` for direct comparison with Git.
 
+## Package a release history
+
+```sh
+mise run run -- releases build/rainfall
+mise run run -- catalog build/rainfall HEAD 4 Rainfall > build/rainfall.json
+```
+
+[The release catalog](docs/releases/v0.6.0.md) contains source snapshots and replayable edits, including historical file versions. Use public inputs and review before sharing. Run `mise run test-catalog` to validate release membership and content against Git.
+
 ## Commands
 
 Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ...`. REPO can point at the root of a normal checkout, a standalone Git directory or a bare repository. REV can be HEAD, a local or remote branch, a tag, a fully qualified ref or a full hexadecimal object ID. Qualify ambiguous names such as `refs/tags/start`.
@@ -75,6 +84,8 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `diff REPO OLD NEW [--similar] [PATH]` | Unified text patch with three context lines and binary summaries |
 | `follow REPO REV PATH [--exact]` | First-parent changes affecting a file, following renames |
 | `blame REPO REV PATH [FIRST LAST] [--exact]` | Introducing commit, original line, final line, original path and source |
+| `releases REPO [REV]` | First-parent tag boundaries, bases, dates, new commit counts and names |
+| `catalog REPO [REV [COUNT [TITLE]]]` | Portable release JSON with deduplicated and filtered source |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
 | `info REPO REV[:PATH]` | Object type and uncompressed payload size |
