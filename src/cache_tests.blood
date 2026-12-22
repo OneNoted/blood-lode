@@ -1,0 +1,44 @@
+namespace lode
+
+fn sample_record() -> Recovered {
+    Recovered { value: Object { kind: "tree", data: [1,2] } }
+}
+
+test "expanded bases retain their depth and byte cost" {
+    let store = ObjectStore {}
+    let plans: Vec<Vec<u8>> = [[3,2,145,1,2],[2,3,144,2,1,3]]
+    let result = replay(sample_record(),plans,["last","mid"],mut store)?
+    assert store.bytes == 5 && result.data[0] == 2
+    let mid = store.objects.get("mid") ?? fail Invalid { why: "missing middle" }
+    assert mid.depth == 1 && mid.expanded == 3 && mid.programs == 6
+    let replayed = replay(mid,[plans[0]],["last"],mut store)?
+    assert replayed.data == result.data && store.bytes == 5
+    let last = store.objects.get("last") ?? fail Invalid { why: "missing tip" }
+    assert last.depth == 2 && last.programs == 11 && last.expanded == 5
+}
+
+test "cached parents cannot bypass depth, program or expansion limits" {
+    let plan: Vec<u8> = [2,3,144,2,1,3]
+    for limit in 0..3 {
+        let start = sample_record()
+        if limit == 0 { start.depth = 128 }
+        if limit == 1 { start.expanded = 134217726 }
+        if limit == 2 { start.programs = 33554430 }
+        let store = ObjectStore {}
+        let bad = try { replay(start,[plan],["x"],mut store)?; false } catch { Invalid { .. } => true }
+        assert bad && store.bytes == 0
+    }
+}
+
+test "bounded storage evicts a full generation and skips oversized objects" {
+    let store = ObjectStore { capacity: 3 }
+    retain(mut store,"a",sample_record())
+    retain(mut store,"b",sample_record())
+    assert store.bytes == 2 && store.objects.len() == 1
+    let large = sample_record()
+    large.value.data = [1,2,3,4]
+    retain(mut store,"extra",large)
+    assert store.bytes == 2 && store.objects.len() == 1
+    let hit = store.objects.get("b") ?? fail Invalid { why: "evicted latest" }
+    assert hit.value.data.len() == 2
+}

@@ -43,7 +43,8 @@ test "the deepest base is expanded first and its type survives" {
     let source = Object { kind: "tree", data: [1,2] }
     let top: Vec<u8> = [3,2,145,1,2]
     let middle: Vec<u8> = [2,3,144,2,1,3]
-    let result = replay(source,[top,middle])?
+    let store = ObjectStore { capacity: 0 }
+    let result = replay(Recovered { value: source },[top,middle],["tip","middle"],mut store)?
     assert result.kind == "tree" && result.data.len() == 2 && result.data[0] == 2 && result.data[1] == 3
 }
 

@@ -19,32 +19,31 @@ fn delta_base(head: PackHeader, index: PackIndex) -> str fails { Invalid } {
     index.rows[number].id
 }
 
-fn replay(source: Object, plans: Vec<Vec<u8>>) -> Object fails { Invalid } {
-    let out = source
-    let left = plans.len()
-    let total = 0u64
-    while left != 0 {
-        left -= 1
-        out.data = expand(out.data.view_of(),plans[left].view_of())?
-        total += out.data.len()
-        if total > 134217728 { fail Invalid { why: "delta expansion exceeds 128 MiB" } }
-    }
-    out
-}
-
-fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn fetch_with(repo: Repository, value: str, mut store: ObjectStore) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let current = object_name(value,repo.width)?
     let chain = Chain {}
+    let names: Vec<str> = []
     while true {
         visit(mut chain,current)?
+        if store.objects.contains(current) {
+            let item = store.objects.get(current) ?? fail Invalid { why: "missing cached object" }
+            return replay(item,chain.plans,names,mut store)?
+        }
         let record = locate_record(repo,current)?
         if record.head.base == "" {
-            let item = Object { kind: record.head.kind, data: record.body }
-            return replay(item,chain.plans)?
+            let item = Recovered { value: Object { kind: record.head.kind, data: record.body } }
+            retain(mut store,current,item)
+            return replay(item,chain.plans,names,mut store)?
         }
         chain.bytes += record.body.len()
         if chain.bytes > 33554432 { fail Invalid { why: "delta programs exceed 32 MiB" } }
+        names.push(current)
         chain.plans.push(record.body)
         current = record.head.base
     }
+}
+
+fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let store = ObjectStore { capacity: 0 }
+    fetch_with(repo,value,mut store)?
 }
