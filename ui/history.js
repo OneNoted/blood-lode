@@ -63,6 +63,7 @@ function overview() {
   tag.prepend(icon("tag"))
   id.replaceChildren(tag)
   if (state.c>=0) id.append(action("back",reviewing?"Endpoint":"Release",()=>navigate(state.r),"back"))
+  if (state.c>=0) id.append(action("back","Details",()=>navigate(state.r,"Commits",-1,state.c)))
   id.append(put("time","",stamp(item)),copy(item.id))
   $("subject").textContent=item.subject || short(item.id)
   $("subject").title=item.subject

@@ -128,6 +128,31 @@ function showCode(stream) {
   append(700)
   listing.querySelector(".target")?.scrollIntoView({block:"center"})
 }
+function integrationTrail(commit) {
+  const box=put("details","trail")
+  const direct=commit.id===commit.arrival.entry
+  const prefix=direct?"First-parent commit":"Integrated by "+short(commit.arrival.entry)
+  box.append(put("summary","",prefix+" · "+unit(commit.arrival.steps,"step")+" from "+label(entry())))
+  box.ontoggle=()=>{
+    if (!box.open || box.childElementCount>1) return
+    const route=[]
+    for (let at=commit;at;at=addresses.get(at.arrival.child)?.item) route.push(at)
+    const list=put("ol")
+    for (let i=route.length-1;i>=0;i--) {
+      const current=route[i]
+      const location=addresses.get(current.id)
+      const row=put("li",current.id===commit.arrival.entry?"landing":"")
+      const edge=current.arrival.arm?"Parent "+current.arrival.arm:"Tip"
+      const button=action("trailStep","",()=>navigate(location.r,"Commits",-1,location.c))
+      button.append(put("small","",edge),put("code","",short(current.id)),put("span","",current.subject))
+      if (!i) button.setAttribute("aria-current","true")
+      row.append(button)
+      list.append(row)
+    }
+    box.append(list)
+  }
+  return box
+}
 function commitView(c) {
   const pane=put("article","commitView")
   const h=put("header")
@@ -138,6 +163,7 @@ function commitView(c) {
   const next=children.get(c.id) || []
   if (next.length) pane.append(relationLinks(next.length>1?"Children":"Child",next))
   if (c.parents.length>1) pane.append(put("p","coverage","Patch against first parent "+short(c.parents[0])))
+  if (c.arrival.steps>0) pane.append(integrationTrail(c))
   const total=put("div","total",unit(c.changes.files.length,"file")+" changed")
   total.append(volume(c.changes),action("primary","View changes",()=>openCommit(state.r,state.f)))
   pane.append(total)
