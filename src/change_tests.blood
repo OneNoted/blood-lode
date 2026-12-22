@@ -35,3 +35,31 @@ test "same path and same bytes with different file type still count as changes" 
     assert by_path([file("x",a,"120000")],[blob("x",a)])[0].code == "T"
     assert by_path([blob("x",a)],[blob("x",a)]).len() == 0
 }
+
+test "directory to file replacements expand both sides independently" {
+    let a = branch_id()
+    let b = tag_id()
+    let left = [file("one",a,"040000"),blob("two",b),file("same",b,"040000")]
+    let right = [blob("one",b),file("two",a,"040000"),file("same",b,"040000")]
+    let work = plan_trees(left,right,"src/")
+    assert work.files.len() == 2 && work.children.len() == 2
+    assert work.files[0].code == "A" && work.files[0].after.path == "src/one"
+    assert work.files[1].code == "D" && work.files[1].before.path == "src/two"
+    assert work.children[0].left == a && work.children[0].right == "" && work.children[0].prefix == "src/one/"
+    assert work.children[1].left == "" && work.children[1].right == a
+}
+
+test "changed subtrees remain paired to prune unchanged descendants" {
+    let left = [file("docs",branch_id(),"040000")]
+    let right = [file("docs",tag_id(),"040000")]
+    let work = plan_trees(left,right,"")
+    assert work.files.len() == 0 && work.children.len() == 1
+    assert work.children[0].left == branch_id() && work.children[0].right == tag_id()
+}
+
+test "comparison output switches may be combined in either order" {
+    let options = change_options(["-z","--raw"])?
+    assert options.raw && options.nul
+    let bad = try { change_options(["--unexpected"])?; false } catch { Invalid { .. } => true }
+    assert bad
+}

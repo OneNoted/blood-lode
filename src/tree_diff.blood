@@ -1,0 +1,72 @@
+namespace lode
+
+struct TreePair {
+    left: str,
+    right: str,
+    prefix: str,
+    depth: u64 = 0,
+}
+
+struct TreePlan {
+    files: Vec<Change> = [],
+    children: Vec<TreePair> = [],
+}
+
+fn local_path(item: Entry, prefix: str) -> Entry {
+    if item.kind == "tree" || item.id == "" { return absent() }
+    let entry = item
+    entry.path = "$prefix${item.path}"
+    entry
+}
+
+fn plan_trees(left: Vec<Entry>, right: Vec<Entry>, prefix: str) -> TreePlan {
+    let work = TreePlan {}
+    for pair in by_path(left,right) {
+        let a = pair.before
+        let b = pair.after
+        if a.kind == "tree" || b.kind == "tree" {
+            let from = if a.kind == "tree" { a.id } else { "" }
+            let to = if b.kind == "tree" { b.id } else { "" }
+            let path = changed_path(pair)
+            work.children.push(TreePair { left: from, right: to, prefix: "$prefix$path/" })
+        }
+        let old = local_path(a,prefix)
+        let new = local_path(b,prefix)
+        if old.id != "" || new.id != "" {
+            work.files.push(Change { code: change_kind(old,new), before: old, after: new })
+        }
+    }
+    work
+}
+
+fn changed_files(repo: Repository, left: str, right: str) -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if left == right { return [] }
+    let queue = [TreePair { left: left, right: right, prefix: "" }]
+    let paths: Map<str,Change> = Map.new()
+    let i = 0u64
+    while i < queue.len() {
+        let pair = queue[i]
+        i += 1
+        if pair.depth > 64 || pair.prefix.len() > 4096 { fail Invalid { why: "tree nesting limit" } }
+        let a = if pair.left == "" { [] } else { directory_items(repo,pair.left)? }
+        let b = if pair.right == "" { [] } else { directory_items(repo,pair.right)? }
+        let plan = plan_trees(a,b,pair.prefix)
+        for file in plan.files { paths.insert(changed_path(file),file) }
+        for item in plan.children {
+            let next = item
+            next.depth = pair.depth+1
+            queue.push(next)
+        }
+        if queue.len() > 100000 || paths.len() > 250000 { fail Invalid { why: "snapshot comparison exceeds limit" } }
+    }
+    let names = paths.keys()
+    names.sort()
+    let result: Vec<Change> = []
+    for path in names { result.push(paths.get(path) ?? fail Invalid { why: "missing change" }) }
+    result
+}
+
+fn selected_tree(repo: Repository, name: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if name == "-" { return "" }
+    root_tree(repo,rev_path(repo,name)?)?
+}
