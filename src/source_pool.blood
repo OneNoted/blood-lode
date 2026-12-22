@@ -16,6 +16,7 @@ struct SourcePool {
     bytes: u64 = 0,
     redacted: u64 = 0,
     omitted: u64 = 0,
+    detail: PairBudget = PairBudget {},
 }
 
 fn new_pool() -> SourcePool {

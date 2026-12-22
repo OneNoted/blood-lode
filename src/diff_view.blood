@@ -23,6 +23,7 @@ struct DiffView {
     removed: u64 = 0,
     spans: Vec<Splice> = [],
     hunks: Vec<Hunk> = [],
+    pairs: Vec<LinePair> = [],
 }
 
 struct ComparisonView {
@@ -32,7 +33,7 @@ struct ComparisonView {
     unavailable: u64 = 0,
 }
 
-fn diff_view(item: Change, bodies: Vec<Preview>, a: u64, b: u64) -> DiffView {
+fn detailed_diff(item: Change, bodies: Vec<Preview>, a: u64, b: u64, mut budget: PairBudget) -> DiffView {
     let path = changed_path(item)
     let view = DiffView {
         path: display_file(path), prior: display_file(item.before.path),
@@ -51,6 +52,7 @@ fn diff_view(item: Change, bodies: Vec<Preview>, a: u64, b: u64) -> DiffView {
     view.removed = diff.removed
     view.spans = diff.edits
     view.hunks = hunks(diff.edits,diff.before.len(),3)
+    view.pairs = pair_lines(diff,mut budget)
     view
 }
 
@@ -66,7 +68,7 @@ fn comparison_view(repo: Repository, items: Vec<Change>, mut pool: SourcePool) -
     for item in items {
         let a = source_index(repo,item.before,mut pool)?
         let b = source_index(repo,item.after,mut pool)?
-        let file = diff_view(item,pool.rows,a,b)
+        let file = detailed_diff(item,pool.rows,a,b,mut pool.detail)
         include_file(mut summary,file)
     }
     summary

@@ -56,6 +56,11 @@ fn stored(mut pool: SourcePool, id: str, text: str) -> u64 fails { Invalid } {
     remember_body(mut pool,preview(id,v.view_of(),10000)?)
 }
 
+fn diff_view(item: Change, bodies: Vec<Preview>, a: u64, b: u64) -> DiffView {
+    let budget = PairBudget {}
+    detailed_diff(item,bodies,a,b,mut budget)
+}
+
 test "published diff spans line up with the exact displayed bodies" {
     let pool = new_pool()
     let a = stored(mut pool,branch_id(),"a\nb\nc\n")?
@@ -116,4 +121,28 @@ test "catalog titles never default to local directory names" {
         let bad = try { project_title(label)?; false } catch { Invalid { .. } => true }
         assert bad
     }
+}
+
+test "published paired lines use the filtered bodies and a shared budget" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"mail demo@example.invalid\nfn total() { 1 }\n")?
+    let b = stored(mut pool,tag_id(),"mail line@example.invalid\nfn total() { 2 }\n")?
+    let change = Change { code: "M", before: blob("main.blood",branch_id()), after: blob("main.blood",tag_id()) }
+    pool.detail.cells = 1
+    let item = detailed_diff(change,pool.rows,a,b,mut pool.detail)
+    assert item.pairs.len() == 1
+    assert item.pairs[0].left == 1 && item.pairs[0].right == 1
+    assert item.pairs[0].edits[0].a == 13
+    assert !std.json.encode(item).contains("example.invalid")
+    let next = detailed_diff(change,pool.rows,a,b,mut pool.detail)
+    assert next.pairs.len() == 0 && next.hunks.len() == 1
+}
+
+test "missing and identical previews have no word edits" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"test\n")?
+    let b = remember_body(mut pool,Preview { id: tag_id(), status: "binary" })
+    let change = Change { code: "M", before: blob("img",branch_id()), after: blob("img",tag_id()) }
+    assert diff_view(change,pool.rows,a,b).pairs.len() == 0
+    assert diff_view(change,pool.rows,a,a).pairs.len() == 0
 }
