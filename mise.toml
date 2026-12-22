@@ -28,3 +28,6 @@ run = "python3 tools/verify_packs.py"
 
 [tasks."test-graph"]
 run = "python3 tools/verify_graph.py"
+
+[tasks."test-diff"]
+run = "python3 tools/verify_diff.py"
