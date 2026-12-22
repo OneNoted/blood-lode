@@ -1,0 +1,36 @@
+namespace lode
+
+test "duplicate lines contribute only the copies shared by both documents" {
+    let a = profile("one\none\none\none\n")
+    let b = profile("one\ntwo\none\nsix\n")
+    assert similarity(a,b) == 50 && similarity(b,a) == 50
+    assert similarity(a,a) == 100
+    assert similarity(a,profile("")) == 0
+}
+
+test "similarity keeps multibyte content and counts unbroken runs" {
+    let run = std.text.repeat("☂",42)
+    let a = profile("$run!\n")
+    let b = profile("$run?\n")
+    assert similarity(a,b) == 50
+    assert similarity(profile("red\nblue\n"),profile("blue\nred\n")) == 100
+}
+
+fn proposed(path: str, index: u64, text: str) -> Prospect {
+    Prospect { path: path, index: index, content: profile(text) }
+}
+
+test "best available move takes precedence over a weaker first candidate" {
+    let old = [proposed("a/x",0,"1\n2\n3\n4\n"),proposed("b/y",1,"1\n2\n3\n5\n")]
+    let new = [proposed("c/y",2,"1\n2\n3\n6\n"),proposed("d/z",3,"4\n2\n1\n3\n")]
+    let matches = ranked_moves(old,new)
+    assert matches.len() == 2 && matches[0].from == 0 && matches[0].to == 3 && matches[0].score == 100
+    assert matches[1].from == 1 && matches[1].to == 2 && matches[1].score == 75
+}
+
+test "same basename wins a tie and low similarity does not form a rename" {
+    let old = [proposed("a/name",0,"1\n2\n3\n"),proposed("b/tool",1,"1\n2\n4\n")]
+    let new = [proposed("c/tool",2,"1\n2\n9\n"),proposed("d/tool",3,"5\n6\n7\n")]
+    let matches = ranked_moves(old,new)
+    assert matches.len() == 1 && matches[0].from == 1 && matches[0].score == 66
+}
