@@ -103,7 +103,7 @@ function readState() {
   const release=index(r,releases)
   const tab=modes.includes(t)?t:"Changes"
   const id=tab==="Changes"?index(c,releases[release].commits,-1):-1
-  const side=tab==="Changes" && ["before","after"].includes(s)?s:"diff"
+  const side=tab==="Source" && ["history","blame"].includes(s)?s:tab==="Changes" && ["before","after"].includes(s)?s:"diff"
   state={r:release,tab,c:id,side,line:/^\d+$/.test(n)?Number(n):0}
   state.f=index(f,items())
 }

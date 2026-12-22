@@ -54,10 +54,75 @@ function* changes(file) {
     while (a<h.end_left) yield line(++a,b+1,now[b++],"context",file.lang)
   }
 }
+function tipVersion() {
+  return report.history.versions[state.r][state.f]
+}
+function locateVersion(index) {
+  const node=report.history.nodes[index]
+  const release=releases[node.release]
+  const commit=release.commits[node.commit]
+  return {node,release,commit,file:commit.changes.files[node.change]}
+}
+function sourceTools(file) {
+  const group=put("div","sides")
+  for (const [mode,label] of [["diff","File"],["blame","Blame"],["history","History"]]) {
+    const b=action("side"+(state.side===mode?" chosen":""),label,()=>navigate(state.r,state.tab,-1,state.f,mode,state.line))
+    b.disabled=mode==="blame" && !bodies[file.source].lines
+    group.append(b)
+  }
+  return group
+}
+function showVersions() {
+  const pane=put("article","commitView")
+  const heading=put("h2","","First-parent history")
+  pane.append(heading)
+  let index=tipVersion()
+  while (index) {
+    const {node,commit,file,release}=locateVersion(index)
+    const row=action("revision","",()=>navigate(node.release,"Changes",node.commit,node.change))
+    const code=put("span","status "+node.code[0],node.code)
+    const text=put("span","versionLabel",commit.subject)
+    text.append(put("small","",short(commit.id)+" · "+stamp(commit)+" · "+label(release)))
+    text.append(put("small","original",file.path))
+    row.append(code,text)
+    pane.append(row)
+    index=node.previous
+  }
+  const msg=tipVersion()?"Select a revision to open its patch. Similarity scores link edited renames even when the patch shows an addition and deletion.":"No tracked changes for this path in the included first-parent history."
+  pane.append(put("p","quiet",msg))
+  $("view").append(pane)
+}
+function originCell(stripe,offset) {
+  if (!stripe?.revision) {
+    const unknown=put("span","credit unknown","—")
+    unknown.title="Earlier than this export, unavailable or filtered."
+    return unknown
+  }
+  const {node,commit,file}=locateVersion(stripe.revision)
+  const number=stripe.line+offset+1
+  const b=action("credit",short(commit.id),()=>navigate(node.release,"Changes",node.commit,node.change,"after",number))
+  b.title=commit.subject+" · "+stamp(commit)+" · "+file.path+" line "+number
+  b.setAttribute("aria-label",b.title)
+  b.style.setProperty("--origin",String(stripe.revision*97%360))
+  return b
+}
 function* source(body,lang) {
   const values=lines(body)
-  for (let n=0;n<values.length;n++) {
+  const blame=state.tab==="Source" && state.side==="blame"
+  const stripes=blame?report.history.nodes[tipVersion()].stripes:[]
+  let index=0,base=0
+  const first=(state.line>650 && state.line<=values.length)?state.line-101:0
+  if (first) yield action("load","Show from the start",()=>navigate(state.r,state.tab,state.c,state.f,state.side))
+  for (let n=first;n<values.length;n++) {
     const row=line(null,n+1,values[n],"plain",lang)
+    if (blame) {
+      while (index<stripes.length && n>=base+stripes[index].count) base+=stripes[index++].count
+      row.prepend(originCell(stripes[index],n-base))
+    }
+    const label=row.querySelector(".number")
+    const number=action("number anchor",String(n+1),()=>navigate(state.r,state.tab,state.c,state.f,state.side,n+1))
+    number.title="Link to line "+(n+1)
+    label.replaceWith(number)
     if (n+1===state.line) row.classList.add("target")
     yield row
   }
@@ -81,7 +146,7 @@ function showCode(stream) {
     }
     listing.append(batch)
   }
-  append(Math.min(30000,Math.max(700,state.line+50)))
+  append(700)
   listing.querySelector(".target")?.scrollIntoView({block:"center"})
 }
 function commitView(c) {
@@ -130,12 +195,16 @@ function details() {
       group.append(b)
     }
     toolbar.append(group)
-  }
+  } else toolbar.append(sourceTools(file))
   const toggle=control(expanded?"Exit focus":"Focus file",focusFile,expanded?"shrink":"expand")
   toolbar.append(toggle)
   view.append(toolbar)
   const meta=put("div","meta")
   view.append(meta)
+  if (isChange && file.to && file.traceable) {
+    const target=entry().files.findIndex(f=>f.traceable && f.path===file.path && f.source===file.to)
+    if (target!==-1) meta.append(action("link jump","Source",()=>navigate(state.r,"Source",-1,target)))
+  }
   if (isChange && state.side==="diff") {
     meta.append(put('span','',file.lang))
     if (file.prior_mode && file.mode && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
@@ -149,6 +218,7 @@ function details() {
     if (b.lines) meta.append(put("span","",unit(b.lines,"line")))
     if (b.redacted) meta.append(unit(b.redacted,"line")+" redacted")
     if (b.id) meta.append(copy(b.id))
+    if (!isChange && state.side==="history") return showVersions()
     if (b.text) return showCode(source(b,file.lang))
     view.append(put("p","quiet",unavailable[b.status]||"Empty file."))
   }
