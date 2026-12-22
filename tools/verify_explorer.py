@@ -1,0 +1,63 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from fixture import Fixture
+from rainfall import populate
+from verify import lode, snapshot
+from verify_catalog import private_fixture
+
+
+def browser(root, page, code, size):
+    test = root/"local.html"
+    test.write_text(page.replace("</body>",f"<script>{code}</script></body>"))
+    result = subprocess.run([
+        os.environ.get("CHROMIUM","chromium"),"--headless","--disable-background-networking",
+        "--no-first-run","--disable-extensions","--mute-audio","--disable-gpu",
+        "--user-data-dir="+str(root/"profile"),"--window-size="+size,
+        "--virtual-time-budget=3000","--dump-dom",test.as_uri()
+    ],capture_output=True,timeout=25,env={**os.environ,"XDG_CONFIG_HOME":str(root),"CHROMIUM_USER_FLAGS":""})
+    assert result.returncode==0,result.stderr[-500:]
+    body = result.stdout.split(b"<body",1)[-1]
+    assert body.split(b">",1)[1].split(b"</body>",1)[0].strip()==b"PASS explorer",body[:600]
+
+
+def check(root):
+    repo = Fixture(root/"rain",bare=True)
+    populate(repo)
+    before = snapshot(repo.path)
+    page = lode("explore",repo.path,"HEAD","4","<Rainfall>").decode()
+    data = page.split('type="application/json">',1)[1].split("</script>",1)[0]
+    assert json.loads(data)==json.loads(lode("catalog",repo.path,"HEAD","4","<Rainfall>"))
+    assert before==snapshot(repo.path)
+    assert str(root) not in page and "river@example.invalid" not in page
+    assert "<Rainfall>" not in page and "<script src=" not in page
+    code = Path("tools/check_explorer.js").read_text()
+    for size in ["1440,940","412,895"]:
+        browser(root,page,code,size)
+    private = Fixture(root/"filtered")
+    private_fixture(private)
+    tip = private.oid("rev-parse","HEAD")
+    hostile = "</script><script>window.injected=1</script>"
+    content = private.blob(hostile.encode())
+    tree = private.tree({"<img>":("100644",content)})
+    commit = private.commit(hostile,tree,tip)
+    private.git("update-ref","refs/heads/main",commit)
+    page = lode("explore",private.path).decode()
+    for hidden in [hostile,"staff@example.invalid","/home/demo/","/Users/demo/","Hidden body","<img>"]:
+        assert hidden not in page
+    browser(root,page,"""
+        const valid = !window.injected && !document.querySelector("img")
+          && document.getElementById("subject").textContent.includes("</"+"script>")
+          && document.querySelector(".token").textContent.includes("window.injected=1")
+        document.body.textContent=valid?"PASS explorer":"FAIL escaping"
+    ""","1100,800")
+
+
+if __name__=="__main__":
+    Path("build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir="build") as root:
+        check(Path(root).resolve())
+    print("Release exploration, source, patches, filters and offline markup passed in isolated Chromium.")

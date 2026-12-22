@@ -40,3 +40,9 @@ run = "python3 tools/verify_lineage.py"
 
 [tasks."test-catalog"]
 run = "python3 tools/verify_catalog.py"
+
+[tasks.explore]
+run = "transfusion run -- explore"
+
+[tasks."test-explore"]
+run = "python3 tools/verify_explorer.py"
