@@ -1,0 +1,34 @@
+namespace lode
+
+test "substring counts are literal and non-overlapping" {
+    assert occurrences("aaaaa",literal("aa",false,false)?) == 2
+    assert occurrences("a.b aXb",literal("a.b",false,false)?) == 1
+    assert occurrences("茶 • 茶葉",literal("茶",false,false)?) == 2
+    assert occurrences("gauge",literal("longer",false,false)?) == 0
+}
+
+test "case folding is deliberately ASCII only" {
+    let query = literal("GaUge",true,false)?
+    assert occurrences("Gauge GAUGE gauge",query) == 3
+    assert occurrences("Ångström ångström",literal("ångström",true,false)?) == 1
+}
+
+test "whole identifiers retain digits, underscores and unicode suffixes" {
+    let query = literal("peak",true,true)?
+    let text = "peak peak_2 offpeak PEAK(7) peak9 peak測 氣peak peak"
+    assert occurrences(text,query) == 3
+    assert occurrences("茶 茶葉 (茶)",literal("茶",false,true)?) == 2
+}
+
+test "empty, multiline and very long literals are rejected" {
+    for value in ["","a\nb","a\rb",std.text.repeat("x",8193)] {
+        let rejected = try { literal(value,false,false)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "line hits retain the original text and one-based numbers" {
+    let hits = line_hits("\n\tPEAK(7)\r\nquiet\npeak peak",literal("peak",true,true)?)?
+    assert hits.len() == 2 && hits[0].number == 2 && hits[0].text == "\tPEAK(7)"
+    assert hits[1].number == 4 && hits[1].count == 2
+}

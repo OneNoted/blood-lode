@@ -1,0 +1,64 @@
+namespace lode
+
+struct Literal {
+    value: str,
+    fold: bool,
+    word: bool,
+}
+
+struct LineHit {
+    number: u64,
+    text: str,
+    count: u64,
+}
+
+fn literal(value: str, fold: bool, word: bool) -> Literal fails { Invalid } {
+    if value == "" || value.len() > 8192 || value.contains("\n") || value.contains("\r") {
+        fail Invalid { why: "choose a single nonempty search term up to 8192 bytes" }
+    }
+    let text = if fold { std.text.ascii_lower_str(value) } else { value }
+    Literal { value: text, fold: fold, word: word }
+}
+
+fn joined(c: u8) -> bool {
+    word_byte(c) || c >= 128
+}
+
+fn occurrences(source: str, query: Literal) -> u64 {
+    let text = if query.fold { std.text.ascii_lower_str(source) } else { source }
+    let term = query.value
+    if text.len() < term.len() || !text.contains(term) { return 0 }
+    if !query.word { return (text.len()-text.replace(term,"").len())/term.len() }
+    let count = 0u64
+    let at = 0u64
+    let stop = text.len()-term.len()+1
+    while at < stop {
+        let i = std.text.find_byte_in(text,at,stop,term.byte(0))
+        if i == stop { break }
+        let end = i+term.len()
+        if (i == 0 || !joined(text.byte(i-1))) && (end == text.len() || !joined(text.byte(end))) && text[i..end] == term {
+            count += 1
+            at = end
+        } else { at = i+1 }
+    }
+    count
+}
+
+fn line_hits(text: str, query: Literal) -> Vec<LineHit> fails { Invalid } {
+    let hits: Vec<LineHit> = []
+    let index = 0u64
+    let number = 0u64
+    while index < text.len() {
+        let stop = std.text.find_byte_in(text,index,text.len(),10u8)
+        number += 1
+        let line = text[index..stop]
+        if stop < text.len() && line.ends_with("\r") { line = line[0..line.len()-1] }
+        let count = occurrences(line,query)
+        if count > 0 {
+            if hits.len() == 100000 { fail Invalid { why: "over 100000 matching lines in one file" } }
+            hits.push(LineHit { number: number, text: line, count: count })
+        }
+        index = stop+1
+    }
+    hits
+}
