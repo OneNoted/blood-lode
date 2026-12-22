@@ -31,3 +31,9 @@ run = "python3 tools/verify_graph.py"
 
 [tasks."test-diff"]
 run = "python3 tools/verify_diff.py"
+
+[tasks.rainfall]
+run = "python3 tools/rainfall.py"
+
+[tasks."test-lineage"]
+run = "python3 tools/verify_lineage.py"
