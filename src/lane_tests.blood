@@ -1,0 +1,48 @@
+namespace lode
+
+fn diamond_routes() -> Vec<Link> fails { Invalid } {
+    let graph = topology(diamond())?
+    let result: Vec<Link> = []
+    for i in graph.order {
+        result.push(Link { id: graph.items[i].id, parents: graph.items[i].parents })
+    }
+    result
+}
+
+test "diamond branches fork, pass through and meet on the common ancestor" {
+    let shape = draw_lanes(diamond_routes()?)?
+    assert shape.width == 2 && shape.rows.len() == 5 && shape.merges == 1
+    let tip = shape.rows[0]
+    assert !tip.incoming && tip.lane == 0 && tip.edges[0].lane == 0
+    let merge = shape.rows[1]
+    assert merge.incoming && merge.edges.len() == 2 && merge.edges[1].lane == 1
+    assert merge.edges[0].target == 4 && merge.edges[1].target == 3
+    let east = shape.rows[2]
+    assert east.lane == 1 && east.passing.len() == 1 && east.passing[0] == 0
+    let west = shape.rows[3]
+    assert west.lane == 0 && west.edges[0].lane == 1 && west.edges[0].joins
+    assert shape.rows[4].lane == 1 && shape.rows[4].edges.len() == 0
+}
+
+test "cuts release their lane before unrelated tips" {
+    let routes = [Link { id: "a", parents: ["outside"] },Link { id: "b", parents: [] }]
+    let shape = draw_lanes(routes)?
+    assert shape.width == 1 && shape.rows[0].edges[0].target == 0 && !shape.rows[1].incoming
+    assert shape.cuts == 1
+}
+
+test "wide merges fall back to a plain list" {
+    let refs: Vec<str> = []
+    for i in 0..66 { refs.push("parent$i") }
+    let shape = draw_lanes([Link { id: "tip", parents: refs }])?
+    assert shape.omitted && shape.rows.len() == 0 && shape.merges == 1
+}
+
+test "a lane map rejects backwards edges and duplicate rows" {
+    let a = Link { id: "a", parents: [] }
+    let b = Link { id: "b", parents: ["a"] }
+    for list in [[a,b],[a,a]] {
+        let rejected = try { draw_lanes(list)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
