@@ -55,3 +55,9 @@ run = "python3 tools/verify_history.py"
 
 [tasks."test-symbols"]
 run = "python3 tools/verify_symbols.py"
+
+[tasks.review]
+run = "transfusion run -- review"
+
+[tasks."test-review"]
+run = "python3 tools/verify_review.py"

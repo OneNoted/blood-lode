@@ -1,7 +1,7 @@
 function historyRail() {
   const nav=$("timeline")
   nav.replaceChildren()
-  $("coverage").textContent=count(releases.length)+" of "+count(report.total_releases)
+  $("coverage").textContent=reviewing?"":count(releases.length)+" of "+count(report.total_releases)
   releases.forEach((r,i)=>{
     const row=put("div","stone")
     const current=i===state.r
@@ -27,6 +27,7 @@ function historyRail() {
   nav.querySelector(".current")?.scrollIntoView({block:"nearest"})
 }
 function chart() {
+  if (reviewing) return comparisonSummary()
   const bars=$("bars")
   bars.replaceChildren()
   const points=report.activity
@@ -61,13 +62,13 @@ function overview() {
   const tag=put("span","tag",label(r))
   tag.prepend(icon("tag"))
   id.replaceChildren(tag)
-  if (state.c>=0) id.append(action("back","Release",()=>navigate(state.r),"back"))
+  if (state.c>=0) id.append(action("back",reviewing?"Endpoint":"Release",()=>navigate(state.r),"back"))
   id.append(put("time","",stamp(item)),copy(item.id))
   $("subject").textContent=item.subject || short(item.id)
   $("subject").title=item.subject
   const changes=item.changes
   const base=state.c>=0?item.parents[0]:r.base
-  const from=releases.find(x=>x.id===base)
+  const from=reviewing && state.c===-1 && comparison.mode==="direct"?releases[1-state.r]:releases.find(x=>x.id===base)
   const info=$("summary")
   info.replaceChildren(put("span","",base?"From "+(from?label(from):short(base)):"Initial tree"),"·",put("span","",unit(changes.files.length,"file")+" changed"),volume(changes))
   if (changes.unavailable) info.append(put("span","",count(changes.unavailable)+" uncounted"))
@@ -79,6 +80,11 @@ function overview() {
     if (name===state.tab) b.setAttribute("aria-current","page")
     $("tabs").append(b)
   })
+  if (reviewing && state.c<0 && r.tags.length) {
+    const tags=put("span","tagNames",r.tags.join(" · "))
+    tags.title=tags.textContent
+    id.append(tags)
+  }
   chart()
 }
 function filters() {
@@ -196,4 +202,25 @@ function relationLinks(title,ids) {
     row.append(b)
   }
   return row
+}
+function comparisonSummary() {
+  const panel=$("activity")
+  panel.classList.add("comparison")
+  panel.replaceChildren()
+  const caption=put("figcaption","",comparison.mode==="direct"?"Direct comparison":"From merge base")
+  caption.append(put("span","",count(comparison.common)+" shared"))
+  panel.append(caption)
+  for (const [i,r] of releases.entries()) {
+    const b=action("endpoint"+(i===state.r?" current":""),"",()=>navigate(i),"commit")
+    b.append(put("strong","",label(r)),put("span","",unit(r.commits.length,"commit")+" only here"))
+    b.title="Show "+label(r)+" · "+r.id
+    panel.append(b)
+  }
+  const base=put("div","forks")
+  if (!comparison.bases.length) base.textContent="No shared history"
+  else {
+    base.append(comparison.bases.length===1?"Merge base":unit(comparison.bases.length,"merge base"))
+    for (const id of comparison.bases.slice(0,2)) base.append(copy(id))
+  }
+  panel.append(base)
 }

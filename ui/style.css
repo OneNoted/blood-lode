@@ -269,3 +269,15 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .routed .track { display:none }
   .path.routed { min-width:max-content; height:56px }
 }
+.comparison figcaption,.forks { font-size:12px; display:flex; align-items:center; justify-content:space-between; margin:4px 0 }
+.forks { justify-content:flex-start; gap:6px; flex-wrap:wrap }
+.forks .copy { padding:2px 6px }
+.endpoint { display:flex; gap:7px; width:100%; justify-content:flex-start; padding:6px 9px }
+.endpoint strong,.tagNames { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:225px }
+.endpoint span { font-size:12px; margin-left:auto; font-weight:450 }
+.endpoint.current { color:var(--violet); background:var(--wash) }
+.reviewing .stone::before { display:none }
+.reviewing #overview { grid-template-columns:minmax(0,1fr) minmax(265px,33%) }
+@media(max-width:740px) {
+  .reviewing #overview { display:block }
+}

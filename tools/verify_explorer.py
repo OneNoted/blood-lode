@@ -57,6 +57,17 @@ def check(root):
         }
         graphCheck().catch(e=>document.body.textContent=e.stack)
     ""","1220,820")
+    review = lode("review",station.path,"v1","field/notes","Station","--merge-base").decode()
+    browser(root,review,"""
+        window.addEventListener("hashchange",()=>{
+          const valid=document.querySelector(".tag").textContent==="v1"
+            && document.querySelectorAll(".path").length===1
+            && document.querySelector(".addition").textContent.includes("fn read")
+            && document.querySelector(".comparison").textContent.includes("From merge base")
+          document.body.textContent=valid?"PASS explorer":"FAIL endpoint"
+        },{once:true})
+        if (document.querySelectorAll(".path").length===5) document.querySelectorAll(".endpoint")[1].click()
+    ""","1220,820")
     private = Fixture(root/"filtered")
     private_fixture(private)
     tip = private.oid("rev-parse","HEAD")

@@ -26,7 +26,7 @@ def verify_changes(repo, start, end, summary, bodies):
     files = summary["files"]
     assert summary["added"]==sum(f["added"] for f in files)
     assert summary["removed"]==sum(f["removed"] for f in files)
-    expected = list(events(repo,start,end))
+    expected = [(code,path.replace("\t"," ")) for code,path in events(repo,start,end)]
     assert [(f["code"],f["path"]) for f in files]==expected
     for change in files:
         if change["status"]!="text":

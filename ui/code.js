@@ -180,7 +180,7 @@ function details() {
     return
   }
   if (!file) {
-    view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":"No entries in this snapshot."))
+    view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":reviewing && state.tab==="Commits"?"All commits here are shared with the other endpoint.":"No entries in this snapshot."))
     return
   }
   if (state.tab==="Commits") return commitView(file)
