@@ -35,3 +35,36 @@ test "unfinished groups and missing identifiers cannot generate plausible outlin
         assert rejected
     }
 }
+
+test "symbol rows include paths, ranges, kinds and readable signatures" {
+    let refs = outline("namespace rain\npriv fn wet() {\n    true\n}\n")?
+    let rows: Vec<u8> = []
+    write_symbols(mut rows,"src/main.blood",refs)
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    assert text == "src/main.blood\t2\t4\tfn\train.wet\tpriv fn wet()\n"
+}
+
+test "direct symbol selection respects directory boundaries and skips symlink contents" {
+    assert symbol_file(blob("src/tide.blood","a"),"src")
+    assert !symbol_file(blob("src/tide.blood","a"),"sr")
+    assert !symbol_file(blob("src/tide.md","a"),"src")
+    let link = blob("src/tide.blood","a")
+    link.mode = "120000"
+    assert !symbol_file(link,"")
+}
+
+test "repeated versions share one outline and bad inputs retain a reason" {
+    let pool = new_pool()
+    let x = stored(mut pool,"a","namespace rain\nfn wet() {}")?
+    let y = stored(mut pool,"b","fn bad(")?
+    let z = stored(mut pool,"c","fn wet() {}\nuser@example.invalid\n")?
+    let group = one_path("tip","",[],"main.blood",x)
+    group.files.push(FileView { path: "old.blood", mode: "100644", source: x, lang: "Blood" })
+    group.files.push(FileView { path: "bad.blood", mode: "100644", source: y, lang: "Blood" })
+    group.files.push(FileView { path: "filtered.blood", mode: "100644", source: z, lang: "Blood" })
+    let index = release_outlines([group,group],pool.rows)
+    assert index.len() == 4 && index[x].items.len() == 1
+    assert index[x].items[0].name == "rain.wet" && index[x].status == "indexed"
+    assert index[y].status == "incomplete" && index[z].status == "filtered"
+    assert index[z].items.len() == 0
+}

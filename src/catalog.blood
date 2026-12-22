@@ -33,6 +33,7 @@ struct Catalog {
     releases: Vec<Edition> = [],
     activity: Vec<Activity> = [],
     history: FileHistory = FileHistory {},
+    outlines: Vec<Outline> = [],
     bodies: Vec<Preview> = [],
 }
 

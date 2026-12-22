@@ -19,6 +19,13 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "symbols" {
+        let scope = std.sys.Env.arg(3) ?? ""
+        if path == "" || mode == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode symbols REPO REV [PATH]" } }
+        let rows = read_symbols(open_repo(path)?,mode,scope)?
+        std.sys.Stdio.write_out(rows.view_of())?
+        return
+    }
     if command == "catalog" || command == "explore" {
         export_cli(command,path,mode)?
         return
