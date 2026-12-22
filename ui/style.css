@@ -361,3 +361,11 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .searchLine input { min-width:0 }
   .match small { white-space:normal; overflow-wrap:anywhere }
 }
+.limitedPath { font:12px var(--mono); color:var(--violet); background:var(--wash); padding:3px 6px; border-radius:4px; max-width:32ch; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.release.untouched:not(.current) { color:var(--muted) }
+.untouched:not(.current) b { font-weight:420 }
+.pathState { display:flex; flex-direction:column; gap:15px; align-items:start }
+.pathState h2 { margin:0 }
+.pathState p { overflow-wrap:anywhere; color:var(--muted); font:13px var(--mono) }
+.pathState button { text-align:left; overflow-wrap:anywhere }
+@media(max-width:740px) { .limitedPath { max-width:19ch } }

@@ -137,6 +137,7 @@ function about() {
     unit(report.redacted,"line")+" redacted and "+unit(report.omitted,"preview")+" unavailable. Review source and historical content before sharing.",
     "Press / to search, J or K to step through filtered results and Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
   ]) content.append(put("p","",text))
+  if (report.scope) content.prepend(put("p","","Showing files under "+report.scope+". Commit subjects and graph links cover the whole selected history."))
   $("details").showModal()
 }
 function draw() {

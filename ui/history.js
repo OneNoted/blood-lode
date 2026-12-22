@@ -1,3 +1,6 @@
+function scopeIndices(release) {
+  return report.scope?release.focus.members:release.commits.map((_,i)=>i)
+}
 function historyRail() {
   const nav=$("timeline")
   nav.replaceChildren()
@@ -8,53 +11,67 @@ function historyRail() {
     const btn=action("release"+(current?" current":""),"",()=>navigate(i,state.tab==="Notes"?"Notes":"Changes"))
     btn.append(put("b","",label(r)),put("time","",stamp(r,false)))
     btn.title=label(r)+" · "+stamp(r)+" · "+r.subject
+    const relevant=scopeIndices(r)
+    if (report.scope) {
+      btn.classList.toggle("untouched",!relevant.length)
+      btn.title+=" · "+unit(relevant.length,"commit")+" affecting "+report.scope
+    }
     if (current) btn.setAttribute("aria-current","true")
     row.append(btn)
     nav.append(row)
     if (!current) return
     const box=put("div","steps")
     const active=state.tab==="Commits"?state.f:state.c
+    const visible=new Set(relevant.slice(0,5))
+    if (active>=0) visible.add(active)
     r.commits.forEach((c,j)=>{
-      if (j>=5 && j!==active) return
+      if (!visible.has(j)) return
       const step=action("step"+(j===active?" selected":""),"",()=>openCommit(i,j),"commit")
       step.append(put("span","",c.subject || short(c.id)))
       step.title=short(c.id)+" · "+c.subject
       box.append(step)
     })
-    if (r.commits.length>5) box.append(action("more","All "+unit(r.commits.length,"commit"),()=>navigate(i,"Commits")))
+    if (r.commits.length>visible.size) box.append(action("more","All "+unit(r.commits.length,"commit"),()=>navigate(i,"Commits")))
     row.append(box)
   })
   nav.querySelector(".current")?.scrollIntoView({block:"nearest",inline:"center"})
+}
+function cInScope(release,index) {
+  return release.commits[index].changes.files.length>0
 }
 function chart() {
   if (reviewing) return comparisonSummary()
   const bars=$("bars")
   bars.replaceChildren()
   const points=report.activity
-  if (!points.length) return
+  if (!points.length) {
+    $("caption").textContent=report.scope?"No edits to this path":"No activity"
+    return
+  }
   const caption=$("caption")
-  const total=releases.reduce((sum,r)=>sum+r.commits.length,0)
-  const reset=()=>caption.replaceChildren("Commit activity",put("span","",unit(total,"commit")))
+  const total=points.reduce((sum,p)=>sum+p.samples,0)
+  const reset=()=>caption.replaceChildren(report.scope?"Path activity":"Commit activity",put("span","",unit(total,"commit")))
   reset()
   const max=Math.sqrt(Math.max(1,...points.flatMap(p=>[p.added,p.removed])))
   const size=(n,h)=> n?Math.max(3,Math.sqrt(n)/max*h)+"%":"0"
   points.forEach(p=>{
     const r=releases[p.release]
     const c=r.commits[p.first]
-    const active=p.release===state.r && (state.c===-1 || state.c>=p.first && state.c<p.stop)
-    const single=p.stop===p.first+1
+    const active=p.release===state.r && (state.c===-1 || state.c>=p.first && state.c<p.stop && (!report.scope || cInScope(r,state.c)))
+    const single=p.samples===1
     const b=action("sample"+(active?" active":""),"",()=>single?openCommit(p.release,p.first):navigate(p.release,"Commits",-1,p.first))
     b.style.setProperty("--added",size(p.added,55))
     b.style.setProperty("--removed",size(p.removed,39))
     if (!p.added && !p.removed) b.style.setProperty("--added","2px")
-    b.title=label(r)+" · "+(single?c.subject:unit(p.stop-p.first,"commit"))+" (+"+p.added+" −"+p.removed+")"
+    b.title=label(r)+" · "+(single?c.subject:unit(p.samples,"commit"))+" (+"+p.added+" −"+p.removed+")"
     b.setAttribute("aria-label",b.title)
-    b.onmouseenter=b.onfocus=()=>caption.replaceChildren(label(r)+" · "+(single?short(c.id):unit(p.stop-p.first,"commit")),volume(p))
+    b.onmouseenter=b.onfocus=()=>caption.replaceChildren(label(r)+" · "+(single?short(c.id):unit(p.samples,"commit")),volume(p))
     b.onmouseleave=b.onblur=reset
     bars.append(b)
   })
-  $("oldest").textContent=stamp(releases.at(-1))
-  $("latest").textContent=stamp(releases[0])
+  const first=points.at(-1),last=points[0]
+  $("oldest").textContent=stamp(releases[last.release].commits[last.stop-1])
+  $("latest").textContent=stamp(releases[first.release].commits[first.first])
 }
 function overview() {
   const r=entry(), item=scope()
@@ -72,6 +89,11 @@ function overview() {
   const from=reviewing && state.c===-1 && comparison.mode==="direct"?releases[1-state.r]:releases.find(x=>x.id===base)
   const info=$("summary")
   info.replaceChildren(put("span","",base?"From "+(from?label(from):short(base)):"Initial tree"),"·",put("span","",unit(changes.files.length,"file")+" changed"),volume(changes))
+  if (report.scope) {
+    const path=put("span","limitedPath",report.scope)
+    path.title="Selected path · "+report.scope
+    info.prepend(path)
+  }
   if (changes.unavailable) info.append(put("span","",count(changes.unavailable)+" uncounted"))
   document.title=report.title+" · "+label(r)+" · Lode"
   $("tabs").replaceChildren()
@@ -318,14 +340,16 @@ function showNotes() {
   if (card.package.mismatch) content.append(put("p","caution",card.package.tag+" differs from package version "+card.package.current.version+"."))
   if (card.origin==="commits") {
     content.append(put("h2","","Commits in "+label(entry())))
-    if (!entry().commits.length) content.append(put("p","","No unique commits in this view."))
-    entry().commits.forEach((c,i)=>{
+    const relevant=scopeIndices(entry())
+    if (!relevant.length) content.append(put("p","",report.scope?"No commits touched this path.":"No unique commits in this view."))
+    for (const i of relevant) {
+      const c=entry().commits[i]
       const b=action("revision","",()=>openCommit(state.r,i),"commit")
       const text=put("span","versionLabel",c.subject)
       text.append(put("small","",stamp(c)+" · "+short(c.id)))
       b.append(text)
       content.append(b)
-    })
+    }
     return
   }
   const link=action("link",entry().files[card.file].path,()=>navigate(state.r,"Source",-1,card.file,"diff",card.blocks[state.f]?.line||1),"file")

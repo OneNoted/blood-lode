@@ -174,6 +174,37 @@ function commitView(c) {
   })
   $("view").append(pane)
 }
+function pathState(view) {
+  const panel=put("section","commitView pathState")
+  const release=entry()
+  const messages={
+    absent:"This path is absent from both snapshots.",
+    unchanged:"The selected files are unchanged.",
+    reverted:"The selected files changed and returned to their starting state.",
+    changed:"This version contains changes to the selected path.",
+    removed:"The selected files were removed."
+  }
+  const specific=state.c>=0
+  panel.append(put("h2","",specific?"This commit left the path unchanged.":messages[release.focus.status]))
+  panel.append(put("p","",report.scope))
+  if (release.files.length) panel.append(action("primary","Browse files",()=>navigate(state.r,"Source"),"code"))
+  if (release.focus.members.length) {
+    const first=release.focus.members[0]
+    panel.append(action("link","View a change here",()=>openCommit(state.r,first),"diff"))
+  }
+  if (!reviewing) {
+    for (const step of [1,-1]) {
+      for (let i=state.r+step;i>=0 && i<releases.length;i+=step) {
+        const other=releases[i]
+        if (!other.focus.members.length) continue
+        const msg=(step>0?"Earlier edits in ":"Later edits in ")+label(other)
+        panel.append(action("link",msg,()=>navigate(i),"tag"))
+        break
+      }
+    }
+  }
+  view.append(panel)
+}
 function details() {
   const view=$("view")
   view.replaceChildren()
@@ -186,6 +217,7 @@ function details() {
     return
   }
   if (!file) {
+    if (report.scope && (state.tab==="Changes" || state.tab==="Source")) return pathState(view)
     view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":reviewing && state.tab==="Commits"?"All commits here are shared with the other endpoint.":"No entries in this snapshot."))
     return
   }

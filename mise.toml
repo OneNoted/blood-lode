@@ -82,3 +82,6 @@ run = "python3 tools/verify_tags.py"
 
 [tasks."test-search"]
 run = "python3 tools/verify_search.py"
+
+[tasks."test-scope"]
+run = "python3 tools/verify_scope.py"
