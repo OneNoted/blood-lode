@@ -81,6 +81,17 @@ mise run run -- catalog build/rainfall HEAD 4 Rainfall > build/rainfall.json
 
 [The release catalog](docs/releases/v0.6.0.md) contains source snapshots and replayable edits, including historical file versions. Use public inputs and review before sharing. Run `mise run test-catalog` to validate release membership and content against Git.
 
+## Inspect the staging index
+
+```sh
+mise run workbench
+mise run run -- staged build/workbench --patch
+mise run run -- index build/workbench --flags
+mise run run -- stage-cat build/workbench README
+```
+
+The [staging guide](docs/releases/v0.11.0.md) covers conflict stages and linked worktrees. Run `mise run test-staging` for checks against Git. These commands can expose uncommitted content. HTML reports continue to use committed snapshots.
+
 ## Commands
 
 Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ...`. REPO can point at the root of a normal checkout, a standalone Git directory or a bare repository. REV can be HEAD, a local or remote branch, a tag, a fully qualified ref or a full hexadecimal object ID. Qualify ambiguous names such as `refs/tags/start`.
@@ -107,6 +118,9 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `symbols REPO REV [PATH]` | Blood file paths, line ranges, declaration kinds, names and signatures |
 | `symbol-diff REPO OLD NEW [PATH]` | Declaration changes and both source locations |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
+| `index REPO [--flags] [--unmerged] [-z]` | Modes, full IDs, stages and paths in the selected checkout |
+| `stage-cat REPO PATH [STAGE]` | Exact staged blob at stage 0 or a conflict stage |
+| `staged REPO [REV] [--patch\|--stats\|--raw] [-z] [--similar\|--no-renames]` | Changes between a committed tree and the staging index |
 | `info REPO REV[:PATH]` | Object type and uncompressed payload size |
 | `cat REPO REV[:PATH]` | Exact payload, including any binary data. Redirect it for binary objects |
 | `loose FILE [body]` | Inspect an individual loose object file or output its payload |
@@ -117,4 +131,4 @@ Paths after the colon are relative to the selected tree. `:README` starts at HEA
 
 The reader uses Blood and the bundled ZIP inflater. It never invokes Git, checks out a path, runs hooks or writes to repository files. The demo and independent tests use Git to construct fixtures under build/. Run `mise run oracle` to compare against Git on SHA-1 and SHA-256 repositories.
 
-Lode reads loose and [packed objects](docs/releases/v0.2.0.md) with a 16 MiB limit per inflated record. It checks zlib integrity, framing and packed record CRCs, trusting the object filename or pack index for identity. Run `mise run test-packs` for direct comparison with Git. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 first-parent or 50,000 graph commits. Version 1 pack indexes, alternate stores and Git files for linked worktrees are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
+Lode reads loose and [packed objects](docs/releases/v0.2.0.md) with a 16 MiB limit per inflated record. It checks zlib integrity, framing and packed record CRCs, trusting the object filename or pack index for identity. Run `mise run test-packs` for direct comparison with Git. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 first-parent or 50,000 graph commits. Linked worktrees are supported. Version 1 pack indexes, alternate stores, split indexes and sparse directory entries are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
