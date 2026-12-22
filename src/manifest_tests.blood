@@ -36,3 +36,59 @@ test "package extraction distinguishes absent, incomplete and filtered manifests
     assert package_info(pool.rows[b]).status == "filtered"
     assert package_info(pool.rows[c]).status == "incomplete"
 }
+
+fn package_edition(mut pool: SourcePool, previous: str, current: str, tags: Vec<str>) -> Edition fails { Invalid } {
+    let a = stored(mut pool,"a",previous)?
+    let b = stored(mut pool,"b",current)?
+    let group = one_path("tip","base",[],"package.blood",b)
+    group.tags = tags
+    let change = Change { code: "M", before: blob("package.blood","a"), after: blob("package.blood","b") }
+    group.changes.files = [diff_view(change,pool.rows,a,b)]
+    group
+}
+
+test "release cards compare actual manifests even when the previous tag is not included" {
+    let store = new_pool()
+    let old = "Package { name: \"rain\", version: \"0.9.0\", deps: [Dep { name: \"xml\" }] }"
+    let new = "Package { name: \"rain\", version: \"0.10.0\", deps: [Dep { name: \"zip\" }] }"
+    let group = package_edition(mut store,old,new,["alias","v0.10.0"])?
+    let card = package_delta(group,store.rows)
+    assert card.prior.version == "0.9.0" && card.current.version == "0.10.0"
+    assert card.change == "minor" && card.tag == "v0.10.0" && !card.mismatch
+    assert card.added[0] == "zip" && card.removed[0] == "xml"
+    group.tags = ["summer","v0.11.0"]
+    assert package_delta(group,store.rows).mismatch
+    group.tags = ["summer"]
+    assert !package_delta(group,store.rows).mismatch
+}
+
+test "a deletion, a rename and a quiet release remain distinct" {
+    let pool = new_pool()
+    let label = stored(mut pool,"x","Package { name: \"rain\", version: \"1.0.0\" }")?
+    let group = one_path("tip","base",[],"package.blood",label)
+    assert package_delta(group,pool.rows).change == "same"
+    group.base = ""
+    assert package_delta(group,pool.rows).change == "initial"
+    group.files = []
+    group.base = "base"
+    group.changes.files = [deleted_view("package.blood",pool,label)]
+    assert package_delta(group,pool.rows).change == "removed"
+    let move = Change { code: "R100", before: blob("package.blood","x"), after: blob("archive.blood","x") }
+    group.changes.files = [diff_view(move,pool.rows,label,label)]
+    assert package_delta(group,pool.rows).change == "removed"
+}
+
+test "renaming a package cannot imply a semantic upgrade" {
+    let pool = new_pool()
+    let group = package_edition(mut pool,"Package { name: \"old\", version: \"1.0.0\" }","Package { name: \"new\", version: \"2.0.0\" }",[])?
+    assert package_delta(group,pool.rows).change == "renamed"
+}
+
+test "prerelease labels distinguish case and build identifiers" {
+    let store = new_pool()
+    let current = "Package { name: \"rain\", version: \"1.0.0-RC+test\" }"
+    let group = package_edition(mut store,current,current,["v1.0.0-rc+test"])?
+    assert package_delta(group,store.rows).mismatch
+    group.tags = ["v1.0.0-RC+other"]
+    assert package_delta(group,store.rows).mismatch
+}
