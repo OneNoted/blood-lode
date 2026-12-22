@@ -30,6 +30,8 @@ Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v
 
 **Read the release notes.** Run `mise run gallery` once and open `build/cloudbank.html` to follow eight working versions of a rain journal. In Notes, select a heading and use Read source to open it at the right line. Export Markdown with `mise run run -- changelog build/cloudbank HEAD 3 Cloudbank`. See [release documents and package comparisons](docs/releases/v0.12.0.md).
 
+**Compare lines side by side.** Choose Split in Changes. Follow a line number into the original file or open the hunk menu to jump between edits. For [terminal word comparisons](docs/releases/v0.13.0.md), try `mise run run -- word-diff build/cloudbank v0.7.0 v0.8.0 src/chart.blood`.
+
 ## Walk a small history
 
 ```sh
@@ -111,11 +113,13 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `changes REPO OLD NEW [--raw] [-z] [--no-renames\|--similar]` | Sorted change records, optionally with full names and modes or NUL-delimited paths |
 | `stats REPO OLD NEW [--similar] [PATH]` | Lines added, lines removed, change code and paths |
 | `diff REPO OLD NEW [--similar] [PATH]` | Unified text patch with three context lines and binary summaries |
+| `word-diff REPO OLD NEW [--similar] [PATH]` | Matched lines with inline edits and original line numbers |
 | `follow REPO REV PATH [--exact]` | First-parent changes affecting a file, following renames |
 | `blame REPO REV PATH [FIRST LAST] [--exact]` | Introducing commit, original line, final line, original path and source |
 | `releases REPO [REV]` | First-parent tag boundaries, bases, dates, new commit counts and names |
 | `explore REPO [REV [COUNT [TITLE]]]` | Offline HTML explorer with releases, commits, patches and source |
 | `catalog REPO [REV [COUNT [TITLE]]]` | Portable release JSON with deduplicated and filtered source |
+| `changelog REPO [REV [COUNT [TITLE]]]` | Markdown release history, package versions and change counts |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `symbols REPO REV [PATH]` | Blood file paths, line ranges, declaration kinds, names and signatures |
 | `symbol-diff REPO OLD NEW [PATH]` | Declaration changes and both source locations |
