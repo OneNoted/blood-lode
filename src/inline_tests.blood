@@ -1,0 +1,46 @@
+namespace lode
+
+test "inline words include underscores and Unicode, with explicit tab stops" {
+    let chunks = word_chunks("\tσ_total += 12.5!\n")
+    assert chunks.words.len() == 10
+    assert chunks.words[1] == "σ_total" && chunks.starts[2] == 9
+    assert chunks.words[3] == "+" && chunks.words[4] == "="
+    assert chunks.words[9] == "!" && chunks.starts[10] == 18
+}
+
+test "separate substitutions do not swallow the shared expression" {
+    let a = "let total = 43 + air(6)\n"
+    let b = "let total = 40 + air(8)\r\n"
+    let spans = word_edits(word_chunks(a),word_chunks(b))
+    assert spans.len() == 2
+    assert spans[0].a == 12 && spans[0].b == 12
+    assert spans[0].drop == 2 && spans[1].drop == 1
+    assert spans[1].a == 21 && spans[1].b == 21
+}
+
+test "multibyte edits end at valid byte offsets" {
+    let a = "🔉 café"
+    let b = "🔉 茶!"
+    let spans = word_edits(word_chunks(a),word_chunks(b))
+    assert spans.len() == 1
+    assert spans[0].a == 5 && spans[0].drop == 5
+    assert spans[0].b == 5 && spans[0].add == 4
+}
+
+test "insertions and deletions at either boundary" {
+    let a = word_chunks("sample(x)")
+    let b = word_chunks("try sample(x)?")
+    let changes = word_edits(a,b)
+    assert changes.len() == 2
+    assert changes[0].a == 0 && changes[0].drop == 0 && changes[0].add == 4
+    assert changes[1].a == 9 && changes[1].b == 13 && changes[1].add == 1
+    assert word_edits(b,a)[1].drop == 1
+    assert word_edits(b,b).len() == 0
+}
+
+test "line endings are separate from inline marks" {
+    let blank = word_chunks("\n")
+    assert blank.words.len() == 0 && blank.starts[0] == 0
+    assert word_edits(blank,word_chunks("\r\n")).len() == 0
+    assert word_edits(blank,word_chunks("  "))[0].add == 2
+}

@@ -1,0 +1,43 @@
+namespace lode
+
+struct WordChunks {
+    words: Vec<str> = [],
+    starts: Vec<u64> = [0],
+}
+
+fn word_chunks(text: str) -> WordChunks {
+    let parts = WordChunks {}
+    let n = text.len()
+    if n > 0 && text.byte(n-1) == 10 { n -= 1 }
+    if n > 0 && text.byte(n-1) == 13 { n -= 1 }
+    let at = 0u64
+    while at < n {
+        let start = at
+        let c = text.byte(at)
+        at += 1
+        if word_byte(c) || c >= 128 {
+            while at < n && (word_byte(text.byte(at)) || text.byte(at) >= 128) { at += 1 }
+        } else if c == 32 || c == 9 {
+            while at < n && text.byte(at) == c { at += 1 }
+        }
+        parts.words.push(text[start..at])
+        parts.starts.push(at)
+    }
+    parts
+}
+
+fn word_edits(left: WordChunks, right: WordChunks) -> Vec<Splice> {
+    let plan = Plan { budget: 256 }
+    align_window(left.words.view_of(),right.words.view_of(),0,0,0,mut plan)
+    let result: Vec<Splice> = []
+    for edit in plan.edits {
+        let x = left.starts[edit.a]
+        let y = right.starts[edit.b]
+        result.push(Splice {
+            a: x, b: y,
+            drop: left.starts[edit.a+edit.drop]-x,
+            add: right.starts[edit.b+edit.add]-y,
+        })
+    }
+    result
+}
