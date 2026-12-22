@@ -3,6 +3,7 @@ namespace lode
 struct Repository {
     dir: str,
     width: u64,
+    packs: Vec<Pack>,
 }
 
 fn object_width(config: str) -> u64 fails { Invalid } {
@@ -55,7 +56,8 @@ fn open_repo(path: str) -> Repository needs { std.sys.Fs } fails { Invalid, std.
         fail Invalid { why: "expected a repository root or bare Git directory" }
     }
     let config = if std.sys.Fs.exists("$dir/config")? { text_file("$dir/config",1048576)? } else { "" }
-    Repository { dir: dir, width: object_width(config)? }
+    let width = object_width(config)?
+    Repository { dir: dir, width: width, packs: find_packs(dir,width)? }
 }
 
 fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

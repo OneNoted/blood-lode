@@ -14,11 +14,17 @@ fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
 fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let command = std.sys.Env.arg(0) ?? "--help"
     if command == "--help" || command == "-h" {
-        out("lode loose FILE [body]\nlode refs REPO\nlode log REPO [REV [COUNT]]\nlode tree REPO [REV] [-r|-z|-rz]\nlode info REPO REV[:PATH]\nlode cat REPO REV[:PATH]\n")?
+        out("lode loose FILE [body]\nlode packs REPO [objects]\nlode refs REPO\nlode log REPO [REV [COUNT]]\nlode tree REPO [REV] [-r|-z|-rz]\nlode info REPO REV[:PATH]\nlode cat REPO REV[:PATH]\n")?
         return
     }
     let path = std.sys.Env.arg(1) ?? ""
     let mode = std.sys.Env.arg(2) ?? ""
+    if command == "packs" {
+        if path == "" || (mode != "" && mode != "objects") || (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "usage: lode packs REPO [objects]" } }
+        let rows = pack_list(open_repo(path)?.packs,mode == "objects")
+        std.sys.Stdio.write_out(rows.view_of())?
+        return
+    }
     if command == "tree" {
         if path == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode tree REPO [REV] [-r|-z|-rz]" } }
         let flag = mode.starts_with("-")
