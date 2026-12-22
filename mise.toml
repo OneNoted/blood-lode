@@ -37,3 +37,6 @@ run = "python3 tools/rainfall.py"
 
 [tasks."test-lineage"]
 run = "python3 tools/verify_lineage.py"
+
+[tasks."test-catalog"]
+run = "python3 tools/verify_catalog.py"
