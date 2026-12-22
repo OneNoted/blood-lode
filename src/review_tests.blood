@@ -1,0 +1,53 @@
+namespace lode
+
+test "a direct review of diverging heads has reversed patches and disjoint membership" {
+    let graph = topology(diamond())?
+    let plan = review_plan(graph,"west","east",false,diamond_tags())?
+    assert plan.groups.len() == 2 && plan.context.common == 1
+    assert plan.context.mode == "direct" && plan.context.bases[0] == "root"
+    assert plan.groups[0].id == "east" && plan.groups[0].base == "west"
+    assert plan.groups[1].id == "west" && plan.groups[1].base == "east"
+    assert plan.groups[1].tags.len() == 2
+    for i in 0..2 {
+        let group = plan.groups[i]
+        assert group.members.len() == 1 && graph.items[group.members[0]].id == group.id
+        assert plan.context.sides[i].stop == "root"
+    }
+}
+
+test "a merged side parent can be shared without lying on the first-parent path" {
+    let graph = topology(diamond())?
+    let plan = review_plan(graph,"east","tip",true,diamond_tags())?
+    assert plan.context.mode == "fork" && plan.context.common == 2
+    assert plan.groups[0].base == "east" && plan.groups[0].members.len() == 3
+    assert plan.context.sides[0].stop == "root"
+    assert plan.groups[1].members.len() == 0 && plan.context.sides[1].stop == "east"
+}
+
+test "multiple best common ancestors require an explicit choice" {
+    let nodes = diamond()
+    nodes.push(node("again",700,["east","west"]))
+    let graph = topology(nodes)?
+    let direct = review_plan(graph,"merge","again",false,diamond_tags())?
+    assert direct.context.bases.len() == 2
+    let bad = try { review_plan(graph,"merge","again",true,diamond_tags())?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "unrelated tips support direct tree review while equal tips produce empty lists" {
+    let graph = topology([node("a",1,[]),node("b",0,[])])?
+    let plan = review_plan(graph,"a","b",false,diamond_tags())?
+    assert plan.context.common == 0 && plan.context.sides[0].stop == ""
+    let bad = try { review_plan(graph,"a","b",true,diamond_tags())?; false } catch { Invalid { .. } => true }
+    assert bad
+    let same = review_plan(graph,"a","a",true,diamond_tags())?
+    assert same.context.common == 1 && same.groups[0].members.len() == 0
+}
+
+test "endpoint labels allow branch names but suppress local paths and mail" {
+    assert review_label("field/notes",branch_id()) == "field/notes"
+    assert review_label("@",branch_id()) == "HEAD"
+    for name in ["/private/tmp","writer@example.invalid","../secret","C:\\Users\\person"] {
+        assert review_label(name,branch_id()) == "111111111111"
+    }
+}
