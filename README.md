@@ -24,6 +24,8 @@ Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v
 
 **Find the origin of a change.** In Source, choose `src/gauge.blood`, select Blame and follow the commit on line 8. [File history](docs/releases/v0.8.0.md) follows exact moves and likely edited renames. Run `mise run test-history` and `mise run test-scale` to check attribution and larger packed histories.
 
+**Review Blood declarations.** Run `mise run run -- symbol-diff build/rainfall v2 v4` or open Symbols. Search for `@wet` or `:tenths` within the selected release. See the [declaration guide](docs/releases/v0.9.0.md) for change codes and limits. Run `mise run test-symbols` for a check against two executable packages.
+
 ## Walk a small history
 
 ```sh
@@ -98,6 +100,8 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | `explore REPO [REV [COUNT [TITLE]]]` | Offline HTML explorer with releases, commits, patches and source |
 | `catalog REPO [REV [COUNT [TITLE]]]` | Portable release JSON with deduplicated and filtered source |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
+| `symbols REPO REV [PATH]` | Blood file paths, line ranges, declaration kinds, names and signatures |
+| `symbol-diff REPO OLD NEW [PATH]` | Declaration changes and both source locations |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
 | `info REPO REV[:PATH]` | Object type and uncompressed payload size |
 | `cat REPO REV[:PATH]` | Exact payload, including any binary data. Redirect it for binary objects |
