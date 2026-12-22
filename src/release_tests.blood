@@ -1,0 +1,39 @@
+namespace lode
+
+fn diamond_tags() -> Map<str,Vec<str>> {
+    let labels: Map<str,Vec<str>> = Map.new()
+    labels.insert("root",["v0"])
+    labels.insert("west",["one","v1"])
+    labels.insert("east",["branch"])
+    labels.insert("merge",["v2"])
+    labels
+}
+
+test "release buckets contain newly reachable commits from merged side branches" {
+    let graph = topology(diamond())?
+    let groups = intervals(graph,"tip",diamond_tags())?
+    assert groups.len() == 4 && groups[0].tags.len() == 0 && groups[0].base == "merge"
+    assert groups[1].id == "merge" && groups[1].base == "west" && groups[1].members.len() == 2
+    assert graph.items[groups[1].members[0]].id == "merge"
+    assert graph.items[groups[1].members[1]].id == "east"
+    assert groups[2].tags.len() == 2 && groups[2].members.len() == 1
+    assert groups[3].id == "root" && groups[3].base == ""
+}
+
+test "untagged projects and sub-histories still have a current interval" {
+    let graph = topology(diamond())?
+    let none: Map<str,Vec<str>> = Map.new()
+    let groups = intervals(graph,"merge",none)?
+    assert groups.len() == 1 && groups[0].members.len() == 4
+    let subset = intervals(graph,"east",diamond_tags())?
+    assert subset.len() == 2 && subset[0].members.len() == 1
+}
+
+test "overlapping ancestry belongs to the earliest first-parent release" {
+    let nodes = diamond()
+    nodes.push(node("again",700,["tip","east","root"]))
+    let graph = topology(nodes)?
+    let groups = intervals(graph,"again",diamond_tags())?
+    assert groups[0].members.len() == 2 && groups[1].members.len() == 2
+    assert groups[3].members.len() == 1
+}
