@@ -22,3 +22,6 @@ run = "python3 tools/verify.py"
 
 [tasks.demo]
 run = "python3 tools/fixture.py"
+
+[tasks."test-packs"]
+run = "python3 tools/verify_packs.py"
