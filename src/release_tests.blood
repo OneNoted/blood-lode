@@ -51,3 +51,43 @@ test "command overview includes history and object inspection" {
     let text = usage()
     assert text.contains("releases REPO [REV]") && text.contains("cat REPO REV[:PATH]")
 }
+
+test "a side branch first appears at the original merge even when merged again" {
+    let nodes = diamond()
+    nodes.push(node("again",700,["tip","east","root"]))
+    let graph = topology(nodes)?
+    let none: Map<str,Vec<str>> = Map.new()
+    let release = intervals(graph,"again",none)?[0]
+    let map = integrations(graph,release)?
+    let east = map.get("east") ?? fail Invalid { why: "missing side branch" }
+    assert east.entry == "merge" && east.child == "merge" && east.arm == 2
+    assert ancestry_path(map,"east")? == "again~2^2"
+    assert ancestry_path(map,"west")? == "again~3"
+    assert ancestry_path(map,"again")? == "again"
+}
+
+test "a release boundary limits integration labels to its own commits" {
+    let graph = topology(diamond())?
+    let release = intervals(graph,"tip",diamond_tags())?[1]
+    let map = integrations(graph,release)?
+    assert !map.contains("root") && !map.contains("west")
+    assert ancestry_path(map,"east")? == "merge^2"
+    let rejected = try { ancestry_path(map,"tip")?; false } catch { Invalid { .. } => true }
+    assert rejected
+}
+
+test "octopus merges preserve the selected parent position" {
+    let graph = topology([
+        node("root",1,[]), node("x",2,["root"]), node("y",2,["root"]),
+        node("z",3,["y"]), node("join",1,["root","x","z"]),
+    ])?
+    let map = integrations(graph,Release { id: "join", members: [1,2,3,4] })?
+    assert ancestry_path(map,"y")? == "join^3~1"
+    let y = map.get("y") ?? fail Invalid { why: "missing earlier commit" }
+    assert y.entry == "join" && y.steps == 2
+}
+
+test "fully shared review endpoints have no integrations" {
+    let map = integrations(topology(diamond())?,Release { id: "tip" })?
+    assert map.keys().len() == 0
+}
