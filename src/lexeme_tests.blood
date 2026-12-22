@@ -1,0 +1,30 @@
+namespace lode
+
+test "tokens retain ranges through nested comments and Unicode text" {
+    let source = "/* first /* second */\nthird */ fn wet() { '雨' } // tail\nfn dry() {}"
+    let items = blood_tokens(source)?
+    assert items[0].text == "fn" && items[0].line == 2
+    assert items[5].text == "'雨'" && items[5].literal
+    assert items[7].text == "fn" && items[7].line == 3
+    for item in items { assert source[item.start..item.stop] == item.text }
+}
+
+test "strings hide braces, nested interpolated expressions and triple-quoted fixtures" {
+    let source = "\"$${if x { \"}\" } else { \"{\" }}\" \"\"\"a\nfn hidden() { }\nb\"\"\" fn visible() {}"
+    let items = blood_tokens(source)?
+    assert items.len() == 8 && items[0].literal && items[1].literal
+    assert items[1].line == 1 && items[1].last == 3
+    assert items[2].line == 3 && items[3].text == "visible"
+}
+
+test "escaped delimiters and comment-like bytes in literals remain intact" {
+    let items = blood_tokens("\"\\\" // fn no\" '}' \"/*\"")?
+    assert items.len() == 3 && items[1].text == "'}'"
+}
+
+test "malformed historical source reports lexical trouble without looping" {
+    for source in ["/* never", "\"unterminated","'x","\"$${x","\"abc\\"] {
+        let rejected = try { blood_tokens(source)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
