@@ -1,0 +1,62 @@
+namespace lode
+
+fn edit_cost(left: Vec<str>, right: Vec<str>) -> u64 {
+    let costs: Vec<u64> = []
+    for i in 0..right.len()+1 { costs.push(i) }
+    for i in 0..left.len() {
+        let diag = i
+        costs[0] = i+1
+        for j in 0..right.len() {
+            let up = costs[j+1]
+            let side = costs[j]
+            if left[i] == right[j] { costs[j+1] = diag }
+            else if up < side { costs[j+1] = up+1 }
+            else { costs[j+1] = side+1 }
+            diag = up
+        }
+    }
+    costs[right.len()]
+}
+
+fn bits(code: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let n = code
+    while n > 1 {
+        out.push(if n%2 == 0 { "a" } else { "b" })
+        n /= 2
+    }
+    out
+}
+
+test "all short binary sequences have optimal monotone matches" {
+    for x in 1..16 {
+        let a = bits(x)
+        for y in 1..16 {
+            let b = bits(y)
+            let result = myers(a.view_of(),b.view_of(),8)
+            assert result.complete
+            assert a.len()+b.len()-2*result.pairs.len() == edit_cost(a,b)
+            let low = 0u64
+            let high = 0u64
+            for hit in result.pairs {
+                assert hit.a >= low && hit.b >= high && a[hit.a] == b[hit.b]
+                low = hit.a+1
+                high = hit.b+1
+            }
+        }
+    }
+}
+
+test "line splitting preserves CRLF and incomplete final lines" {
+    let lines = lines_of("first\r\n\nlast")
+    assert lines.len() == 3 && lines[0] == "first\r\n" && lines[1] == "\n" && lines[2] == "last"
+    assert lines_of("").len() == 0 && lines_of("x\n").len() == 1
+}
+
+test "a capped search never returns an incomplete alignment as optimal" {
+    let a = lines_of("one\ntwo\n")
+    let b = lines_of("red\ntwo\n")
+    assert !myers(a.view_of(),b.view_of(),1).complete
+    assert myers(a.view_of(),b.view_of(),2).complete
+    assert myers(a.view_of(),a.view_of(),0).pairs.len() == 2
+}
