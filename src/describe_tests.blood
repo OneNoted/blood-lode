@@ -21,3 +21,58 @@ test "tag list represents non-commits and can restrict to annotations" {
     assert rows == "blob\ta\tblob\tlightweight\t-\t\nrelease/1\tb\tcommit\tannotated\t12\tNorth\n"
     assert tag_rows([a,b],true) == "release/1\tb\tcommit\tannotated\t12\tNorth\n"
 }
+
+fn signed_tag(name: str, id: str, time: u64) -> TagTarget {
+    TagTarget { name: name, id: id, kind: "commit", note: TagNote { annotated: true, time: time } }
+}
+
+test "all-parent distance counts commits omitted by a linear walk" {
+    let graph = topology(diamond())?
+    let tags = [signed_tag("start","root",55),signed_tag("west","west",1)]
+    let full = nearest_tag(graph,"tip",tags,false,false)?
+    let main = nearest_tag(graph,"tip",tags,false,true)?
+    assert full.name == "west" && full.distance == 3
+    assert main.name == "west" && main.distance == 2
+}
+
+test "the date of a sibling tag cannot outweigh the size of its history" {
+    let graph = topology([
+        node("root",1,[]), node("x",100,["root"]), node("y",2,["root"]),
+        node("more",3,["y"]), node("join",1,["x","more"]), node("other",55,[]),
+    ])?
+    let tags = [signed_tag("recent","x",99),signed_tag("prior","more",3),signed_tag("off","other",200)]
+    let full = nearest_tag(graph,"join",tags,false,false)?
+    assert full.name == "prior" && full.distance == 2
+    assert nearest_tag(graph,"join",tags,false,true)?.name == "recent"
+    assert nearest_tag(graph,"root",tags,false,false)?.name == ""
+}
+
+test "annotated tags take priority over lightweight aliases on the same target" {
+    let graph = topology(diamond())?
+    let labels = [signed_tag("v1","west",2),signed_tag("v2","west",4)]
+    labels.push(TagTarget { name: "alias", kind: "commit", id: "west" })
+    labels.push(TagTarget { name: "light", kind: "commit", id: "tip" })
+    assert nearest_tag(graph,"tip",labels,false,false)?.name == "v2"
+    assert nearest_tag(graph,"tip",labels,true,false)?.name == "light"
+    let exact = nearest_tag(graph,"west",labels,true,false)?
+    assert exact.name == "v2" && exact.distance == 0
+}
+
+test "unrelated and non-commit tags are ineligible" {
+    let graph = topology(diamond())?
+    let labels = [TagTarget { name: "name", id: "tip", kind: "tree" },signed_tag("other","absent",75)]
+    assert nearest_tag(graph,"tip",labels,true,false)?.name == ""
+}
+
+test "a long sequence of reachable releases has just one candidate" {
+    let items = [node("root",1,[])]
+    let tags: Vec<TagTarget> = []
+    for i in 0..400 {
+        items.push(node("r$i",i,[items[i].id]))
+        tags.push(signed_tag("v$i","r$i",i))
+    }
+    let graph = topology(items)?
+    let border = tag_frontier(graph,"r399",eligible_tags(tags,false))?
+    assert border.candidates.len() == 1 && border.total == 401
+    assert nearest_tag(graph,"r350",tags,false,false)?.name == "v350"
+}
