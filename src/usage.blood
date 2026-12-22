@@ -17,6 +17,7 @@ fn usage() -> str {
     text.push_str("  lode count REPO LEFT RIGHT\n")
     text.push_str("\nFiles\n")
     text.push_str("  lode tree REPO [REV] [-r|-z|-rz]\n")
+    text.push_str("  lode grep REPO TERM [REV] [--path PATH] [-i] [-w] [-c|-l]\n")
     text.push_str("  lode symbols REPO REV [PATH]\n")
     text.push_str("  lode symbol-diff REPO OLD NEW [PATH]\n")
     text.push_str("  lode changes REPO OLD NEW [--raw] [-z] [--no-renames|--similar]\n")

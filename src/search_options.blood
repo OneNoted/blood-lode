@@ -1,0 +1,50 @@
+namespace lode
+
+struct SearchOptions {
+    query: Literal,
+    rev: str = "HEAD",
+    path: str = "",
+    output: str = "matches",
+}
+
+fn search_options(term: str, args: Vec<str>) -> SearchOptions fails { Invalid } {
+    let options = SearchOptions { query: literal(term,false,false)? }
+    let fold = false
+    let word = false
+    let named = false
+    let i = 0u64
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "-i" { fold = true }
+        else if arg == "-w" { word = true }
+        else if arg == "--path" {
+            if i == args.len() || !valid_path(args[i]) || options.path != "" {
+                fail Invalid { why: "choose one repository-relative path" }
+            }
+            options.path = args[i]
+            i += 1
+        } else if arg == "-c" || arg == "-l" {
+            if options.output != "matches" { fail Invalid { why: "choose -c or -l" } }
+            options.output = if arg == "-c" { "count" } else { "names" }
+        } else if arg == "" || arg.starts_with("-") || named {
+            fail Invalid { why: "unexpected search argument" }
+        } else { options.rev = arg; named = true }
+    }
+    options.query = literal(term,fold,word)?
+    options
+}
+
+fn search_file(entry: Entry, path: str) -> bool {
+    entry.mode.starts_with("100") && (path == "" || entry.path == path || entry.path.starts_with("$path/"))
+}
+
+fn search_arguments() -> Vec<str> needs { std.sys.Env } fails { Invalid } {
+    let args: Vec<str> = []
+    for i in 3..12 {
+        let value = std.sys.Env.arg(i) ?? break
+        if i == 11 { fail Invalid { why: "too many search arguments" } }
+        args.push(value)
+    }
+    args
+}
