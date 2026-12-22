@@ -2,6 +2,7 @@ namespace lode
 
 struct ReviewOptions {
     json: bool = false,
+    path: str = "",
     use_base: bool = false,
     title: str = "Branch review",
 }
@@ -31,15 +32,17 @@ fn build_review(repo: Repository, left: str, right: str, options: ReviewOptions)
     plan.context.sides[0].name = review_label(right,b)
     plan.context.sides[1].name = review_label(left,a)
     let history = Timeline { graph: graph, groups: plan.groups, labels: labels }
-    assemble_catalog(repo,history,2,options.title,plan.context)?
+    assemble_catalog(repo,history,2,options.title,plan.context,options.path)?
 }
 
 fn review_cli(path: str, left: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
     let right = std.sys.Env.arg(3) ?? ""
-    if path == "" || left == "" || right == "" || (std.sys.Env.arg(7) ?? "") != "" {
-        fail Invalid { why: "usage: lode review REPO LEFT RIGHT [TITLE] [--merge-base] [--json]" }
+    if path == "" || left == "" || right == "" {
+        fail Invalid { why: "usage: lode review REPO LEFT RIGHT [TITLE] [--merge-base] [--json] [--path PATH]" }
     }
-    let options = review_options([std.sys.Env.arg(4) ?? "",std.sys.Env.arg(5) ?? "",std.sys.Env.arg(6) ?? ""])?
+    let scope = export_arguments(4)?
+    let options = review_options(scope.values)?
+    options.path = scope.path
     let report = build_review(open_repo(path)?,left,right,options)?
     let json = std.json.encode(report)
     if options.json { out(json)? } else { out(explorer(json)?)? }

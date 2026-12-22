@@ -146,3 +146,39 @@ test "missing and identical previews have no word edits" {
     assert diff_view(change,pool.rows,a,b).pairs.len() == 0
     assert diff_view(change,pool.rows,a,a).pairs.len() == 0
 }
+
+test "scope options can precede or follow the regular export arguments" {
+    let a = export_scope(["--path","src/tree","HEAD","3","Trees"])?
+    let b = export_scope(["HEAD","3","Trees","--path","src/tree"])?
+    assert a.path == b.path && a.values.len() == 3 && a.values[2] == "Trees"
+    let opts = report_options(a)?
+    assert opts.path == "src/tree" && opts.title == "Trees" && opts.count == 3
+    assert report_options(export_scope(["--path","README.md"])?)?.revision == "HEAD"
+}
+
+test "scoped exports require one printable repository path" {
+    let cases: Vec<Vec<str>> = [
+        ["--path"],["--path",""],["--path","../src"],["--path","/absolute"],
+        ["--path","x","--path","y"],["--path","x@example.invalid"],["--path","home/station/files"],
+    ]
+    for args in cases {
+        let rejected = try { export_scope(args)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "scoped export retains only selected body IDs and relative paths" {
+    let pool = new_pool()
+    pool.trees = scoped_store()
+    stored(mut pool,branch_id(),"wind\n")?
+    stored(mut pool,tag_id(),"thunder\n")?
+    let limits = ExportLimits { path: "src/rain" }
+    let report = compare_for_export(cached_fixture(),"old","next",mut pool,mut limits)?
+    assert report.files.len() == 1 && report.files[0].path == "src/rain"
+    assert limits.changes == 1 && report.added == 1 && report.removed == 1
+}
+
+test "a scoped markdown report identifies the source selection" {
+    let report = Catalog { title: "Rain", tip: "t", total_releases: 0, total_commits: 0, shallow: false, scope: "src/gauge.blood" }
+    assert markdown_history(report).contains("Files under src/gauge.blood")
+}

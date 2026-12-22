@@ -26,6 +26,7 @@ struct Edition {
 struct Catalog {
     schema: u64 = 1,
     title: str,
+    scope: str = "",
     tip: str,
     total_releases: u64,
     total_commits: u64,

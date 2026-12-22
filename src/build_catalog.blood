@@ -1,6 +1,7 @@
 namespace lode
 
 struct ExportLimits {
+    path: str = "",
     changes: u64 = 0,
     snapshots: u64 = 0,
 }
@@ -13,7 +14,7 @@ fn bound_tree(graph: Graph, id: str) -> str fails { Invalid } {
 
 fn compare_for_export(repo: Repository, left: str, right: str, mut pool: SourcePool, mut limits: ExportLimits)
     -> ComparisonView needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let items = exact_moves(stored_changes(repo,left,right,mut pool.trees)?)
+    let items = exact_moves(scoped_changes(repo,left,right,limits.path,mut pool.trees)?)
     limits.changes += items.len()
     if limits.changes > 50000 { fail Invalid { why: "over 50000 file changes, choose fewer releases" } }
     comparison_view(repo,items,mut pool)?
@@ -23,7 +24,7 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
     -> Edition needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let position = history.graph.index.get(group.id) ?? fail Invalid { why: "missing release" }
     let current = history.graph.items[position]
-    let entries = stored_snapshot(repo,current.tree,mut pool.trees)?
+    let entries = scoped_files(repo,current.tree,limits.path,mut pool.trees)?
     limits.snapshots += entries.len()
     if limits.snapshots > 100000 { fail Invalid { why: "over 100000 snapshot entries, choose fewer releases" } }
     let files = file_views(repo,entries,mut pool)?
@@ -52,26 +53,27 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
     release
 }
 
-fn build_catalog(repo: Repository, revision: str, count: u64, title: str)
+fn build_catalog(repo: Repository, options: ReportOptions)
     -> Catalog needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let name = project_title(title)?
-    let history = timeline(repo,revision)?
-    let take = catalog_limit(history.groups,count)?
-    assemble_catalog(repo,history,take,name,ReviewContext {})?
+    let name = project_title(options.title)?
+    let history = timeline(repo,options.revision)?
+    let take = catalog_limit(history.groups,options.count)?
+    assemble_catalog(repo,history,take,name,ReviewContext {},options.path)?
 }
 
-fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, comparison: ReviewContext)
+fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, comparison: ReviewContext, path: str)
     -> Catalog needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let pool = new_pool()
-    let limits = ExportLimits {}
+    let limits = ExportLimits { path: path }
     let result = Catalog {
-        title: name, tip: history.groups[0].id, total_releases: history.groups.len(),
+        title: name, scope: path, tip: history.groups[0].id, total_releases: history.groups.len(),
         total_commits: history.graph.items.len()-comparison.common, comparison: comparison, shallow: repo.cuts.len() > 0,
     }
     for i in 0..take {
         let group = edition(repo,history,history.groups[i],mut pool,mut limits)?
         result.releases.push(group)
     }
+    if path != "" && limits.changes == 0 && limits.snapshots == 0 { fail Invalid { why: "no files in this path and release window" } }
     result.activity = activity(result.releases,128)
     result.history = project_history(result.releases,pool.rows,repo.cuts,comparison)?
     let guide = source_guide(result.releases,pool.rows)
@@ -84,12 +86,10 @@ fn assemble_catalog(repo: Repository, history: Timeline, take: u64, name: str, c
     result
 }
 
-fn export_cli(command: str, path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
-    let count = decimal(std.sys.Env.arg(3) ?? "12")?
-    let title = std.sys.Env.arg(4) ?? ""
-    if path == "" || (std.sys.Env.arg(5) ?? "") != "" { fail Invalid { why: "usage: lode $command REPO [REV [COUNT [TITLE]]]" } }
-    let rev = if name == "" { "HEAD" } else { name }
-    let catalog = build_catalog(open_repo(path)?,rev,count,title)?
+fn export_cli(command: str, path: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    if path == "" { fail Invalid { why: "usage: lode $command REPO [REV [COUNT [TITLE]]] [--path PATH]" } }
+    let options = report_options(export_arguments(2)?)?
+    let catalog = build_catalog(open_repo(path)?,options)?
     if command == "changelog" { out(markdown_history(catalog))?; return }
     let json = std.json.encode(catalog)
     if command == "explore" { out(explorer(json)?)? } else { out(json)? }
