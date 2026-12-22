@@ -1,0 +1,79 @@
+namespace lode
+
+struct FileView {
+    path: str,
+    mode: str,
+    source: u64,
+    lang: str,
+}
+
+struct DiffView {
+    path: str,
+    prior: str,
+    mode: str,
+    prior_mode: str,
+    code: str,
+    lang: str,
+    from: u64,
+    to: u64,
+    status: str = "same",
+    added: u64 = 0,
+    removed: u64 = 0,
+    spans: Vec<Splice> = [],
+    hunks: Vec<Hunk> = [],
+}
+
+struct ComparisonView {
+    files: Vec<DiffView> = [],
+    added: u64 = 0,
+    removed: u64 = 0,
+    unavailable: u64 = 0,
+}
+
+fn diff_view(item: Change, bodies: Vec<Preview>, a: u64, b: u64) -> DiffView {
+    let path = changed_path(item)
+    let view = DiffView {
+        path: display_file(path), prior: display_file(item.before.path),
+        mode: item.after.mode, prior_mode: item.before.mode,
+        code: item.code, lang: file_language(path), from: a, to: b,
+    }
+    if a == b { return view }
+    for i in [a,b] {
+        if i != 0 && bodies[i].status != "text" { view.status = bodies[i].status; return view }
+    }
+    if a != 0 && b != 0 && bodies[a].text == bodies[b].text { view.status = "masked"; return view }
+    let diff = compare_text(bodies[a].text,bodies[b].text)
+    view.status = "text"
+    view.added = diff.added
+    view.removed = diff.removed
+    view.spans = diff.edits
+    view.hunks = hunks(diff.edits,diff.before.len(),3)
+    view
+}
+
+fn include_file(mut summary: ComparisonView, file: DiffView) {
+    summary.added += file.added
+    summary.removed += file.removed
+    if file.status != "text" && file.status != "same" { summary.unavailable += 1 }
+    summary.files.push(file)
+}
+
+fn comparison_view(repo: Repository, items: Vec<Change>, mut pool: SourcePool) -> ComparisonView needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let summary = ComparisonView {}
+    for item in items {
+        let a = source_index(repo,item.before,mut pool)?
+        let b = source_index(repo,item.after,mut pool)?
+        let file = diff_view(item,pool.rows,a,b)
+        include_file(mut summary,file)
+    }
+    summary
+}
+
+fn file_views(repo: Repository, entries: Vec<Entry>, mut pool: SourcePool) -> Vec<FileView> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let views: Vec<FileView> = []
+    for entry in entries {
+        let source = source_index(repo,entry,mut pool)?
+        views.push(FileView { path: display_file(entry.path), mode: entry.mode, source: source, lang: file_language(entry.path) })
+    }
+    views
+}

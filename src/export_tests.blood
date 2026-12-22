@@ -50,3 +50,43 @@ test "source display paths quote control characters and hide contact names" {
     assert file_language("src/module.blood") == "Blood"
     assert file_language("README.md") == "Markdown"
 }
+
+fn stored(mut pool: SourcePool, id: str, text: str) -> u64 fails { Invalid } {
+    let v = std.text.to_bytes(text)
+    remember_body(mut pool,preview(id,v.view_of(),10000)?)
+}
+
+test "published diff spans line up with the exact displayed bodies" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"a\nb\nc\n")?
+    let b = stored(mut pool,tag_id(),"a\nnew\nmore\nc\n")?
+    let change = Change { code: "M", before: blob("main.blood",branch_id()), after: blob("main.blood",tag_id()) }
+    let item = diff_view(change,pool.rows,a,b)
+    assert item.status == "text" && item.added == 2 && item.removed == 1
+    assert item.spans.len() == 1 && item.hunks[0].end_right == 4 && item.lang == "Blood"
+    assert item.from == a && item.to == b
+}
+
+test "two different addresses produce a masked change and no private text" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"note old@example.invalid\n")?
+    let b = stored(mut pool,tag_id(),"note new@example.invalid\n")?
+    let change = Change { code: "M", before: blob("note",branch_id()), after: blob("note",tag_id()) }
+    let item = diff_view(change,pool.rows,a,b)
+    assert item.status == "masked" && item.hunks.len() == 0
+    assert !std.json.encode(item).contains("example.invalid")
+}
+
+test "empty, added, exact move and binary files have distinct summaries" {
+    let pool = new_pool()
+    let a = stored(mut pool,branch_id(),"one\ntwo\n")?
+    let b = remember_body(mut pool,Preview { id: tag_id(), status: "binary" })
+    let one = blob("one",branch_id())
+    let summary = ComparisonView {}
+    include_file(mut summary,diff_view(introduction(one,false),pool.rows,0,a))
+    include_file(mut summary,diff_view(introduction(blob("two",tag_id()),false),pool.rows,0,b))
+    let moved = Change { code: "R100", before: one, after: blob("src/one",branch_id()) }
+    include_file(mut summary,diff_view(moved,pool.rows,a,a))
+    assert summary.files.len() == 3 && summary.added == 2 && summary.removed == 0 && summary.unavailable == 1
+    assert summary.files[2].status == "same" && summary.files[2].prior == "one"
+}
