@@ -1,0 +1,165 @@
+const unavailable={
+  same:"The file content is identical.",
+  masked:"Line comparisons are unavailable for redacted text.",
+  binary:"This file contains binary data.",
+  large:"This file exceeds the preview limit.",
+  capacity:"The catalog has reached its source budget.",
+  gitlink:"This entry points to a submodule commit.",
+  empty:"No file on this side.",
+  complex:"This change exceeds the line comparison budget."
+}
+function highlight(node,text,lang) {
+  if (lang!=="Blood" || text.length>1200) {
+    node.textContent=text
+    return
+  }
+  const parts=text.split(/("(?:[^"\\]|\\.)*"|\/\/.*|\b(?:fn|while|if|else|let|mut|needs|fails|fail|return|match|struct|copy|enum|test|namespace|import|assert|in|for|break|continue|true|false)\b|\b(?:u\d+|i\d+|bool|str|[A-Z]\w*)\b|\b\d+\w*\b)/g)
+  parts.forEach((s,i)=>{
+    if (i%2===0) node.append(s)
+    else node.append(put("span",s.startsWith("//")?"note":/^["0-9]/.test(s)?"literal":/^[A-Z]|^[iu]\d|str$|bool$/.test(s)?"type":"keyword",s))
+  })
+}
+function lines(body) {
+  if (!body.text) return []
+  return body.text.replace(/\n$/,"").split("\n").map(line=>line.replace(/\r$/,""))
+}
+function line(a,b,value,kind,lang) {
+  const row=put("div","line "+kind)
+  if (a!==null) row.append(put("span","number",a))
+  row.append(put("span","number",b))
+  const code=put("span","token")
+  highlight(code,value,lang)
+  row.append(put("span","mark",kind==="addition"?"+":kind==="deletion"?"−":""),code)
+  return row
+}
+function* changes(file) {
+  const before=bodies[file.from],after=bodies[file.to]
+  const old=lines(before),now=lines(after)
+  for (const h of file.hunks) {
+    const header="@@ −"+(h.left+(h.left<h.end_left?1:0))+","+(h.end_left-h.left)+" +"+(h.right+(h.right<h.end_right?1:0))+","+(h.end_right-h.right)+" @@"
+    yield put("div","hunk",header)
+    let a=h.left,b=h.right
+    for (let i=h.first;i<h.stop;i++) {
+      const edit=file.spans[i]
+      while (a<edit.a) yield line(++a,b+1,now[b++],"context",file.lang)
+      for (let j=0;j<edit.drop;j++) {
+        yield line(a+1,"",old[a++],"deletion",file.lang)
+        if (a===old.length && !before.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
+      }
+      for (let j=0;j<edit.add;j++) {
+        yield line("",b+1,now[b++],"addition",file.lang)
+        if (b===now.length && !after.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
+      }
+    }
+    while (a<h.end_left) yield line(++a,b+1,now[b++],"context",file.lang)
+  }
+}
+function* source(body,lang) {
+  const values=lines(body)
+  for (let n=0;n<values.length;n++) {
+    const row=line(null,n+1,values[n],"plain",lang)
+    if (n+1===state.line) row.classList.add("target")
+    yield row
+  }
+  if (body.text && !body.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
+}
+function showCode(stream) {
+  const pane=put("div","pane")
+  pane.tabIndex=0
+  const listing=put("div","listing")
+  pane.append(listing)
+  $("view").append(pane)
+  const more=action("load","Show more lines",()=>append(700))
+  function append(n) {
+    more.remove()
+    const batch=document.createDocumentFragment()
+    for (let i=0;i<n;i++) {
+      const row=stream.next()
+      if (row.done) break
+      batch.append(row.value)
+      if (i===n-1) batch.append(more)
+    }
+    listing.append(batch)
+  }
+  append(Math.min(30000,Math.max(700,state.line+50)))
+  listing.querySelector(".target")?.scrollIntoView({block:"center"})
+}
+function commitView(c) {
+  const pane=put("article","commitView")
+  const h=put("header")
+  h.append(icon("commit"),copy(c.id),put("time","",stamp(c)))
+  pane.append(h,put("h2","",c.subject))
+  const links=put("div","parents")
+  links.append(c.parents.length?"Parents":"Root commit")
+  c.parents.forEach(id=>{
+    const i=releases.findIndex(r=>r.commits.some(x=>x.id===id))
+    if (i===-1) links.append(copy(id))
+    else links.append(action("link",short(id),()=>openCommit(i,releases[i].commits.findIndex(x=>x.id===id))))
+  })
+  pane.append(links)
+  const total=put("div","total",unit(c.changes.files.length,"file")+" changed")
+  total.append(volume(c.changes),action("primary","View changes",()=>openCommit(state.r,state.f)))
+  pane.append(total)
+  c.changes.files.forEach((f,i)=>{
+    const row=action("changed","",()=>navigate(state.r,"Changes",state.f,i))
+    row.append(put("span","status "+f.code[0],f.code[0]),put("span","filePath",f.path||f.prior),volume(f))
+    pane.append(row)
+  })
+  $("view").append(pane)
+}
+function details() {
+  const view=$("view")
+  view.replaceChildren()
+  const file=items()[state.f]
+  if (!file) {
+    view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":"No entries in this snapshot."))
+    return
+  }
+  if (state.tab==="Commits") return commitView(file)
+  const toolbar=put("header","tools")
+  const path=file.prior && file.path && file.prior!==file.path ? file.prior+" → "+file.path : file.path||file.prior
+  const title=put("strong","filePath",path)
+  title.title=path
+  toolbar.append(icon("file"),title)
+  const isChange=state.tab==="Changes"
+  if (isChange) {
+    const group=put("div","sides")
+    for (const [key,label,ok] of [["diff","Diff",true],["before","Before",file.from],["after","After",file.to]]) {
+      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key))
+      b.disabled=!ok
+      group.append(b)
+    }
+    toolbar.append(group)
+  }
+  const toggle=control(expanded?"Exit focus":"Focus file",focusFile,expanded?"shrink":"expand")
+  toolbar.append(toggle)
+  view.append(toolbar)
+  const meta=put("div","meta")
+  view.append(meta)
+  if (isChange && state.side==="diff") {
+    meta.append(put('span','',file.lang))
+    if (file.prior_mode && file.mode && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
+    else meta.append(file.mode||file.prior_mode)
+    meta.append(volume(file))
+    if (file.hunks.length) return showCode(changes(file))
+    view.append(put("p","quiet",unavailable[file.status]||"No changed lines available."))
+  } else {
+    const b=bodies[isChange?(state.side==="before"?file.from:file.to):file.source]
+    meta.append(...[file.lang,state.side==="before"?file.prior_mode:file.mode,unit(b.bytes,"byte")].map(s=>put("span","",s)))
+    if (b.lines) meta.append(put("span","",unit(b.lines,"line")))
+    if (b.redacted) meta.append(unit(b.redacted,"line")+" redacted")
+    if (b.id) meta.append(copy(b.id))
+    if (b.text) return showCode(source(b,file.lang))
+    view.append(put("p","quiet",unavailable[b.status]||"Empty file."))
+  }
+}
+function focusFile() {
+  expanded=!expanded
+  document.body.classList.toggle("expanded",expanded)
+  const b=document.querySelector(".tools .icon")
+  if (b) {
+    b.replaceChildren(icon(expanded?"shrink":"expand"))
+    b.title=expanded?"Exit focus":"Focus file"
+    b.setAttribute("aria-label",b.title)
+  }
+}

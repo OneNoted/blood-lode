@@ -1,0 +1,138 @@
+function historyRail() {
+  const nav=$("timeline")
+  nav.replaceChildren()
+  $("coverage").textContent=count(releases.length)+" of "+count(report.total_releases)
+  releases.forEach((r,i)=>{
+    const row=put("div","stone")
+    const current=i===state.r
+    const btn=action("release"+(current?" current":""),"",()=>navigate(i))
+    btn.append(put("b","",label(r)),put("time","",stamp(r,false)))
+    btn.title=label(r)+" · "+stamp(r)+" · "+r.subject
+    if (current) btn.setAttribute("aria-current","true")
+    row.append(btn)
+    nav.append(row)
+    if (!current) return
+    const box=put("div","steps")
+    const active=state.tab==="Commits"?state.f:state.c
+    r.commits.forEach((c,j)=>{
+      if (j>=5 && j!==active) return
+      const step=action("step"+(j===active?" selected":""),"",()=>openCommit(i,j),"commit")
+      step.append(put("span","",c.subject || short(c.id)))
+      step.title=short(c.id)+" · "+c.subject
+      box.append(step)
+    })
+    if (r.commits.length>5) box.append(action("more","All "+unit(r.commits.length,"commit"),()=>navigate(i,"Commits")))
+    row.append(box)
+  })
+  nav.querySelector(".current")?.scrollIntoView({block:"nearest"})
+}
+function chart() {
+  const bars=$("bars")
+  bars.replaceChildren()
+  const points=report.activity
+  if (!points.length) return
+  const caption=$("caption")
+  const total=releases.reduce((sum,r)=>sum+r.commits.length,0)
+  const reset=()=>caption.replaceChildren("Commit activity",put("span","",unit(total,"commit")))
+  reset()
+  const max=Math.sqrt(Math.max(1,...points.flatMap(p=>[p.added,p.removed])))
+  const size=(n,h)=> n?Math.max(3,Math.sqrt(n)/max*h)+"%":"0"
+  points.forEach(p=>{
+    const r=releases[p.release]
+    const c=r.commits[p.first]
+    const active=p.release===state.r && (state.c===-1 || state.c>=p.first && state.c<p.stop)
+    const single=p.stop===p.first+1
+    const b=action("sample"+(active?" active":""),"",()=>single?openCommit(p.release,p.first):navigate(p.release,"Commits",-1,p.first))
+    b.style.setProperty("--added",size(p.added,55))
+    b.style.setProperty("--removed",size(p.removed,39))
+    if (!p.added && !p.removed) b.style.setProperty("--added","2px")
+    b.title=label(r)+" · "+(single?c.subject:unit(p.stop-p.first,"commit"))+" (+"+p.added+" −"+p.removed+")"
+    b.setAttribute("aria-label",b.title)
+    b.onmouseenter=b.onfocus=()=>caption.replaceChildren(label(r)+" · "+(single?short(c.id):unit(p.stop-p.first,"commit")),volume(p))
+    b.onmouseleave=b.onblur=reset
+    bars.append(b)
+  })
+  $("oldest").textContent=stamp(releases.at(-1))
+  $("latest").textContent=stamp(releases[0])
+}
+function overview() {
+  const r=entry(), item=scope()
+  const id=$("identity")
+  const tag=put("span","tag",label(r))
+  tag.prepend(icon("tag"))
+  id.replaceChildren(tag)
+  if (state.c>=0) id.append(action("back","Release",()=>navigate(state.r),"back"))
+  id.append(put("time","",stamp(item)),copy(item.id))
+  $("subject").textContent=item.subject || short(item.id)
+  $("subject").title=item.subject
+  const changes=item.changes
+  const base=state.c>=0?item.parents[0]:r.base
+  const from=releases.find(x=>x.id===base)
+  const info=$("summary")
+  info.replaceChildren(put("span","",base?"From "+(from?label(from):short(base)):"Initial tree"),"·",put("span","",unit(changes.files.length,"file")+" changed"),volume(changes))
+  if (changes.unavailable) info.append(put("span","",count(changes.unavailable)+" uncounted"))
+  document.title=report.title+" · "+label(r)+" · Lode"
+  $("tabs").replaceChildren()
+  modes.forEach((name,i)=>{
+    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:0),["diff","clock","code"][i])
+    b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length][i])))
+    if (name===state.tab) b.setAttribute("aria-current","page")
+    $("tabs").append(b)
+  })
+  chart()
+}
+function filters() {
+  const commits=state.tab==="Commits"
+  $("filter").placeholder=commits?"Filter commits":"Filter files"
+  $("paths").setAttribute("aria-label",commits?"Commits":"Files")
+  const opts=$("options")
+  opts.replaceChildren()
+  if (state.tab==="Source" && entry().languages.length>1) {
+    const select=put("select")
+    select.setAttribute("aria-label","Language")
+    select.add(new Option("All languages",""))
+    entry().languages.forEach(l=>select.add(new Option(l.name+" · "+unit(l.files,"file"),l.name)))
+    select.value=language
+    select.onchange=()=>{
+      language=select.value
+      paths()
+    }
+    opts.append(select)
+  }
+  paths(true)
+}
+function fileName(f) {
+  const path=f.path||f.prior
+  const slash=path.lastIndexOf("/")
+  const name=put("span","filename",path.slice(slash+1))
+  if (slash>=0) name.append(put("small","",path.slice(0,slash)))
+  name.title=path
+  return name
+}
+function paths(scroll=false) {
+  const nav=$("paths")
+  nav.replaceChildren()
+  const q=$("filter").value.trim().toLowerCase()
+  items().forEach((item,i)=>{
+    if (language && language!==item.lang) return
+    const key=[item.path,item.prior,item.subject,item.id].join(" ")
+    if (!key.toLowerCase().includes(q)) return
+    const b=action("path"+(i===state.f?" selected":""),"",()=>selectFile(i))
+    if (state.tab==="Source") b.append(icon("file"),fileName(item))
+    else if (state.tab==="Commits") {
+      const title=put("span","filename",item.subject)
+      title.append(put("small","",short(item.id)+" · "+stamp(item,false)))
+      b.append(icon("commit"),title)
+    } else {
+      const code=item.code[0]
+      const status=put("span","status "+code,code)
+      status.title=({A:"Added",D:"Deleted",M:"Modified",R:"Renamed",T:"Type changed"})[code]||item.code
+      b.append(status,fileName(item))
+      if (item.added+item.removed) b.append(volume(item))
+    }
+    if (i===state.f) b.setAttribute("aria-current","true")
+    nav.append(b)
+  })
+  if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
+  if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest"})
+}

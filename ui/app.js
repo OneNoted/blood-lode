@@ -1,0 +1,111 @@
+function drawer(show) {
+  document.body.classList.toggle("drawer",show)
+  $("menu").setAttribute("aria-expanded",String(show))
+  $("scrim").hidden=!show
+}
+function find() {
+  const box=$("matches")
+  box.replaceChildren()
+  const q=$("search").value.trim().toLowerCase()
+  function result(type,title,extra,run) {
+    const b=action("match","",()=>{
+      $("searchBox").close()
+      run()
+    },type)
+    b.append(put("span","matchTitle",title),put("small","",extra))
+    box.append(b)
+  }
+  for (let i=0;i<releases.length;i++) {
+    const r=releases[i]
+    if ([label(r),r.subject,r.id].join(" ").toLowerCase().includes(q)) result("tag",label(r)+" · "+r.subject,stamp(r),()=>navigate(i))
+    if (!q) continue
+    for (let j=0;j<r.commits.length && box.childElementCount<100;j++) {
+      const c=r.commits[j]
+      if ([c.id,c.subject].join(" ").toLowerCase().includes(q)) result("commit",c.subject,label(r)+" · "+short(c.id),()=>openCommit(i,j))
+    }
+    for (let k=0;k<r.files.length && box.childElementCount<100;k++) {
+      const f=r.files[k]
+      if (f.path.toLowerCase().includes(q)) result("file",f.path,label(r),()=>navigate(i,"Source",-1,k))
+    }
+    if (box.childElementCount>=100) break
+  }
+  if (box.childElementCount>=100) box.append(put("p","quiet","Showing the first 100 matches. Type more to narrow the results."))
+  if (!box.childElementCount) box.append(put("p","quiet","No matching releases, commits or files."))
+}
+function search() {
+  $("search").value=""
+  find()
+  $("searchBox").showModal()
+  $("search").focus()
+}
+function about() {
+  const included=releases.reduce((n,r)=>n+r.commits.length,0)
+  const content=$("about")
+  content.replaceChildren()
+  for (const text of [
+    report.title+" includes "+count(releases.length)+" of "+unit(report.total_releases,"release")+" and "+count(included)+" of "+unit(report.total_commits,"commit")+". Dates use UTC."+(report.shallow?" History ends at a shallow boundary.":""),
+    "Releases follow first-parent tags. A release diff compares its tree with the previous release. A commit diff compares with its first parent, including for merges.",
+    "Chart columns show additions above and removals below the baseline on square-root scales. Wide histories combine adjacent commits within each release. The chart follows graph order from older to newer.",
+    unit(report.redacted,"line")+" redacted and "+unit(report.omitted,"preview")+" unavailable. Review source and historical content before sharing.",
+    "Press / to search, Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
+  ]) content.append(put("p","",text))
+  $("details").showModal()
+}
+function draw() {
+  const old=state
+  readState()
+  if (!old || old.r!==state.r || old.c!==state.c || old.tab!==state.tab) {
+    language=""
+    $("filter").value=""
+    if (expanded) focusFile()
+  }
+  drawer(false)
+  historyRail()
+  overview()
+  filters()
+  details()
+}
+$("project").textContent=report.title
+for (const [id,glyph] of Object.entries({menu:"menu",theme:"moon",info:"info",glass:"search",searchIcon:"search",offline:"disk"})) $(id).prepend(icon(glyph))
+$("find").firstElementChild.append(icon("search"))
+$("menu").onclick=()=>drawer($("scrim").hidden)
+$("scrim").onclick=()=>drawer(false)
+$("theme").onclick=()=>{
+  const dark=document.body.classList.toggle("dark")
+  $("theme").replaceChildren(icon(dark?"sun":"moon"))
+  $("theme").setAttribute("aria-pressed",String(dark))
+}
+$("info").onclick=$("offline").onclick=about
+$("find").onclick=search
+$("search").oninput=find
+$("filter").oninput=()=>paths()
+document.querySelectorAll(".close").forEach(b=>{
+  b.append(icon("close"))
+  b.onclick=()=>b.closest("dialog").close()
+})
+document.addEventListener("keydown",event=>{
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if ($("searchBox").open) {
+    const results=[...$("matches").querySelectorAll("button")]
+    const i=results.indexOf(document.activeElement)
+    if (event.key==="Enter" && event.target===$("search")) results[0]?.click()
+    if (event.key==="ArrowDown" || event.key==="ArrowUp") {
+      event.preventDefault()
+      const next=i+(event.key==="ArrowDown"?1:-1)
+      if (next<0) $("search").focus()
+      else results[next]?.focus()
+    }
+    return
+  }
+  if ($("details").open) return
+  if (event.key==="Escape") {
+    drawer(false)
+    if (expanded) focusFile()
+  }
+  if (event.key==="/" && !event.target.matches("input,select")) {
+    event.preventDefault()
+    search()
+  }
+})
+window.addEventListener("hashchange",draw)
+draw()

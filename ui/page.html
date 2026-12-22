@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Lode</title>
+<style>{{style}}</style>
+</head>
+<body>
+<header class="mast">
+<button id="menu" class="icon" aria-label="Show release history" aria-expanded="false"></button>
+<div class="brand">
+<svg width="29" height="32" viewBox="0 0 29 32" aria-hidden="true">
+<path fill="currentColor" d="M1 7 14 0v7L8 10.3v11.4L14 25v7L1 25z"/>
+<path fill="#9475ff" d="m11 12 16-9v7l-16 9zm0 10 16-9v7l-10 5.6z"/>
+</svg>Lode
+</div>
+<span class="slash">/</span><strong id="project"></strong>
+<button id="find"><span></span><span class="hint">Search releases, commits, files</span><kbd>/</kbd></button>
+<button id="theme" class="icon" aria-label="Toggle dark mode"></button>
+<button id="info" class="icon" title="About this export" aria-label="About this export"></button>
+</header>
+<div id="workspace">
+<button id="scrim" aria-label="Close release history" hidden></button>
+<aside id="history">
+<div class="railTitle"><h2>Releases</h2><span id="coverage"></span></div>
+<nav id="timeline" aria-label="Release history"></nav>
+<button id="offline">Offline snapshot</button>
+</aside>
+<main>
+<section id="overview">
+<div class="intro">
+<div id="identity"></div>
+<h1 id="subject"></h1>
+<div id="summary"></div>
+</div>
+<figure id="activity">
+<figcaption id="caption">Commit activity</figcaption>
+<div id="bars"></div>
+<div class="axis"><span id="oldest"></span><span id="latest"></span></div>
+</figure>
+</section>
+<nav id="tabs" aria-label="Display mode"></nav>
+<div id="content">
+<aside id="index">
+<div class="filter"><span id="glass"></span><input type="search" autocapitalize="off" spellcheck="false" id="filter" placeholder="Filter files" aria-label="Filter list"></div>
+<div id="options"></div>
+<nav id="paths" aria-label="Files"></nav>
+</aside>
+<section id="view" aria-label="File details"></section>
+</div>
+</main>
+</div>
+<dialog id="searchBox" aria-label="Search">
+<div class="searchLine">
+<span id="searchIcon"></span><input type="search" autocomplete="off" autocapitalize="off" spellcheck="false" id="search" aria-label="Search the catalog" placeholder="Name, path, subject or commit ID">
+<button class="close" aria-label="Close search"></button>
+</div>
+<div id="matches"></div>
+</dialog>
+<dialog id="details" aria-labelledby="aboutTitle">
+<header><h2 id="aboutTitle">About this snapshot</h2><button class="close" aria-label="Close"></button></header>
+<div id="about"></div>
+</dialog>
+<output id="toast" hidden></output>
+<noscript>Open this local page in a browser with JavaScript enabled.</noscript>
+<script id="data" type="application/json">{{payload}}</script>
+<script>{{script}}</script>
+</body>
+</html>
