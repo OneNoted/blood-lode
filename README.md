@@ -22,6 +22,8 @@ mise run explore -- build/rainfall HEAD 4 Rainfall > build/rainfall.html
 
 Open `build/rainfall.html` in your browser. [Browse any release](docs/releases/v0.7.0.md), select a commit, compare both versions of a file and search with /. Create the fixture just once. Substitute a trusted public repository for `build/rainfall` to make your own single-file report. Review the export before sharing, including historical source. Run `mise run test-explore` for an optional headless Chromium check.
 
+**Find the origin of a change.** In Source, choose `src/gauge.blood`, select Blame and follow the commit on line 8. [File history](docs/releases/v0.8.0.md) follows exact moves and likely edited renames. Run `mise run test-history` and `mise run test-scale` to check attribution and larger packed histories.
+
 ## Walk a small history
 
 ```sh
