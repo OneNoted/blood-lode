@@ -26,6 +26,17 @@ mise run run -- cat build/station v1:src/rain.blood
 
 The demo creates a disposable repository with four commits, two annotated releases, a merge, nested paths and a mix of loose and packed references. Reuse it across commands. Its working directory is empty. All the files shown by Lode come from committed trees.
 
+## Trace both sides of a merge
+
+```sh
+mise run run -- walk build/station v1..v2
+mise run run -- count build/station v1 field/notes
+mise run run -- bases build/station v1 field/notes
+mise run run -- rev build/station 'v2^2~1'
+```
+
+The [revision guide](docs/releases/v0.3.0.md) covers parent selection, range filtering and graph limits. Run `mise run test-graph` to check the results against Git.
+
 ## Commands
 
 Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ...`. REPO can point at the root of a normal checkout, a standalone Git directory or a bare repository. REV can be HEAD, a local or remote branch, a tag, a fully qualified ref or a full hexadecimal object ID. Qualify ambiguous names such as `refs/tags/start`.
@@ -34,6 +45,10 @@ Use `mise run run -- COMMAND ...` or `mise exec -- transfusion run -- COMMAND ..
 | --- | --- |
 | `packs REPO [objects]` | Pack identifiers, object counts and file sizes. Add objects for offsets, stored lengths and decimal CRC32 values |
 | `refs REPO` | Sorted object names and references, including HEAD when it exists |
+| `rev REPO REV[:PATH]` | Resolve a ref, ancestry expression, full name, unique prefix or path to a full ID |
+| `walk REPO [REV [COUNT]]` | Child-before-parent walk with parent IDs, committer timestamp and subject. Use --all or a two- or three-dot range in place of REV |
+| `count REPO LEFT RIGHT` | Count commits unique to each endpoint |
+| `bases REPO LEFT RIGHT` | Full IDs of all best common ancestors |
 | `log REPO [REV [COUNT]]` | Up to 30 first-parent commits by default. Columns are ID, committer time in Unix seconds and first message line, separated by tabs |
 | `tree REPO [REV] [-r\|-z\|-rz]` | Snapshot entries in Git order. Use -r to recurse and -z for raw NUL-delimited names |
 | `info REPO REV[:PATH]` | Object type and uncompressed payload size |
@@ -46,4 +61,4 @@ Paths after the colon are relative to the selected tree. `:README` starts at HEA
 
 The reader uses Blood and the bundled ZIP inflater. It never invokes Git, checks out a path, runs hooks or writes to repository files. The demo and independent tests use Git to construct fixtures under build/. Run `mise run oracle` to compare against Git on SHA-1 and SHA-256 repositories.
 
-Lode reads loose and [packed objects](docs/releases/v0.2.0.md) with a 16 MiB limit per inflated record. It checks zlib integrity, framing and packed record CRCs, trusting the object filename or pack index for identity. Run `mise run test-packs` for direct comparison with Git. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 commits. Version 1 pack indexes, alternate stores, shallow boundaries and Git files for linked worktrees are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
+Lode reads loose and [packed objects](docs/releases/v0.2.0.md) with a 16 MiB limit per inflated record. It checks zlib integrity, framing and packed record CRCs, trusting the object filename or pack index for identity. Run `mise run test-packs` for direct comparison with Git. It handles files-based references and UTF-8 paths, follows up to 24 nested tags and lists at most 10,000 first-parent or 50,000 graph commits. Version 1 pack indexes, alternate stores and Git files for linked worktrees are outside this release. Use trusted local repositories. Raw payloads may contain identity information and terminal control characters.
