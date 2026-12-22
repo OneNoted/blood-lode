@@ -32,6 +32,7 @@ struct Catalog {
     omitted: u64 = 0,
     releases: Vec<Edition> = [],
     activity: Vec<Activity> = [],
+    history: FileHistory = FileHistory {},
     bodies: Vec<Preview> = [],
 }
 
