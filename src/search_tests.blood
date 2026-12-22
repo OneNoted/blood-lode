@@ -71,3 +71,51 @@ test "binary and non-file entries are outside text search" {
     assert !search_file(blob("src2/code","b"),"src")
     assert search_file(blob("src/code","b"),"src")
 }
+
+test "pickaxe separates walk, output and literal options" {
+    let choice = pickaxe_options("Wind",["-i","v1..HEAD","-w","--path","src","--commits"])?
+    assert choice.search.rev == "v1..HEAD" && choice.search.path == "src"
+    assert choice.search.query.value == "wind" && choice.search.query.word
+    assert choice.commits && !choice.first
+    assert pickaxe_options("x",["--all"])?.search.rev == "--all"
+    assert pickaxe_options("x",["--path","--first-parent"])?.search.path == "--first-parent"
+}
+
+test "ambiguous traversal and snapshot-only output flags are rejected" {
+    let cases: Vec<Vec<str>> = [["--all","HEAD"],["--first-parent","a...b"],["--all","--first-parent"],["-c"],["--commits","--commits"]]
+    for args in cases {
+        let rejected = try { pickaxe_options("needle",args)?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
+
+test "first parent and range windows select the expected history" {
+    let graph = topology(diamond())?
+    let window = WalkWindow { graph: graph }
+    let indices = search_order(window,true)?
+    assert indices.len() == 4 && indices[0] == 4 && indices[2] == 1
+    window.sides = relation(graph,"west","tip")?.side
+    let range = search_order(window,false)?
+    assert range.len() == 3 && range[0] == 4 && range[2] == 2
+}
+
+test "paths exclude pure moves inside the scope but include moves across its edge" {
+    let input = [
+        Change { code: "D", before: blob("src/read",branch_id()), after: absent() },
+        Change { code: "A", before: absent(), after: blob("lib/read",branch_id()) },
+    ]
+    assert search_changes(input,"").len() == 0
+    assert search_changes(input,"src")[0].code == "D"
+    assert search_changes(input,"lib")[0].code == "A"
+}
+
+test "a regular file replaced by a link loses all searchable text" {
+    let link = Entry { mode: "120000", id: branch_id(), path: "rain", kind: "blob" }
+    let changes = search_changes([Change { code: "T", before: blob("rain",branch_id()), after: link }],"")
+    assert changes.len() == 1 && changes[0].code == "D"
+}
+
+test "all refs does not supply a missing path" {
+    let bad = try { pickaxe_options("x",["--all","--path"])?; false } catch { Invalid { .. } => true }
+    assert bad
+}

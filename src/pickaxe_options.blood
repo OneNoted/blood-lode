@@ -1,0 +1,68 @@
+namespace lode
+
+struct Pickaxe {
+    search: SearchOptions,
+    first: bool,
+    commits: bool,
+}
+
+fn pickaxe_options(term: str, args: Vec<str>) -> Pickaxe fails { Invalid } {
+    let first = false
+    let commits = false
+    let tokens: Vec<str> = []
+    let i = 0u64
+    let all = false
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "--first-parent" && !first { first = true }
+        else if arg == "--commits" && !commits { commits = true }
+        else if arg == "--all" && !all { all = true }
+        else {
+            tokens.push(arg)
+            if arg == "--path" && i < args.len() { tokens.push(args[i]); i += 1 }
+        }
+    }
+    let options = search_options(term,tokens)?
+    if all {
+        if options.explicit_revision { fail Invalid { why: "choose --all or one revision" } }
+        options.rev = "--all"
+    }
+    if first && (all || options.rev.contains("..")) { fail Invalid { why: "--first-parent expects a single tip" } }
+    if options.output != "matches" { fail Invalid { why: "use --commits for commit IDs only" } }
+    Pickaxe { search: options, first: first, commits: commits }
+}
+
+fn search_order(window: WalkWindow, first: bool) -> Vec<u64> fails { Invalid } {
+    let graph = window.graph
+    let order: Vec<u64> = []
+    if first && graph.order.len() > 0 {
+        let slot = graph.order[0]
+        while true {
+            order.push(slot)
+            let parents = graph.items[slot].parents
+            if parents.len() == 0 { break }
+            slot = graph.index.get(parents[0]) ?? fail Invalid { why: "missing first parent" }
+        }
+    } else {
+        for i in graph.order {
+            if inside_walk(window.sides,window.both,i) { order.push(i) }
+        }
+    }
+    order
+}
+
+fn search_changes(changes: Vec<Change>, path: str) -> Vec<Change> {
+    let scope: Vec<Change> = []
+    for item in changes {
+        let left = if search_file(item.before,path) { item.before } else { absent() }
+        let right = if search_file(item.after,path) { item.after } else { absent() }
+        if left.id == right.id { continue }
+        scope.push(Change { before: left, after: right, code: change_kind(left,right) })
+    }
+    let result: Vec<Change> = []
+    for pair in exact_moves(scope) {
+        if pair.before.id != pair.after.id { result.push(pair) }
+    }
+    result
+}

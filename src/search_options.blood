@@ -2,6 +2,7 @@ namespace lode
 
 struct SearchOptions {
     query: Literal,
+    explicit_revision: bool = false,
     rev: str = "HEAD",
     path: str = "",
     output: str = "matches",
@@ -11,7 +12,6 @@ fn search_options(term: str, args: Vec<str>) -> SearchOptions fails { Invalid } 
     let options = SearchOptions { query: literal(term,false,false)? }
     let fold = false
     let word = false
-    let named = false
     let i = 0u64
     while i < args.len() {
         let arg = args[i]
@@ -27,9 +27,9 @@ fn search_options(term: str, args: Vec<str>) -> SearchOptions fails { Invalid } 
         } else if arg == "-c" || arg == "-l" {
             if options.output != "matches" { fail Invalid { why: "choose -c or -l" } }
             options.output = if arg == "-c" { "count" } else { "names" }
-        } else if arg == "" || arg.starts_with("-") || named {
+        } else if arg == "" || arg.starts_with("-") || options.explicit_revision {
             fail Invalid { why: "unexpected search argument" }
-        } else { options.rev = arg; named = true }
+        } else { options.rev = arg; options.explicit_revision = true }
     }
     options.query = literal(term,fold,word)?
     options
