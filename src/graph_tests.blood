@@ -84,3 +84,29 @@ test "unrelated tips have no base" {
     let split = relation(graph,"x","z")?
     assert split.bases.len() == 0 && split.shared == 0 && split.left == 1 && split.right == 1
 }
+
+test "range endpoints default to HEAD without confusing version dots" {
+    let range = rev_range("v1.2...v1.3")?
+    assert range.left == "v1.2" && range.right == "v1.3" && range.both
+    let open = rev_range("start..")?
+    assert open.left == "start" && open.right == "HEAD" && !open.both
+    assert rev_range("..old")?.left == "HEAD"
+    let bad = try { rev_range("a..b..c")?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "asymmetric ranges count after filtering and retain boundary parents" {
+    let graph = topology(diamond())?
+    let split = relation(graph,"east","tip")?
+    let rows = filtered_rows(graph,3,split.side,false)?
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    assert text == "tip merge\t200\t\nmerge west east\t100\t\nwest root\t300\t\n"
+}
+
+test "symmetric ranges distinguish the left and right branches" {
+    let graph = topology(diamond())?
+    let split = relation(graph,"west","east")?
+    let rows = filtered_rows(graph,50,split.side,true)?
+    let text = std.text.from_utf8_slice(rows.view_of()) ?? ""
+    assert text == ">east root\t400\t\n<west root\t300\t\n"
+}
