@@ -18,3 +18,38 @@ test "pack headers reject bad counts and unsupported versions" {
     let bad = try { validate_pack(header.view_of(),2)?; false } catch { Invalid { .. } => true }
     assert bad
 }
+
+test "decode an indexed compressed blob with its exact CRC" {
+    let v: Vec<u8> = [54,120,156,203,72,205,201,201,231,2,0,8,75,2,31]
+    let obj = unpack_record(v.view_of(),12,20,1385436416)?
+    assert obj.head.kind == "blob" && obj.head.size == 6
+    assert (std.text.from_utf8_slice(obj.body.view_of()) ?? "") == "hello\n"
+    v[6] ^= 1u8
+    let bad = try { unpack_record(v.view_of(),12,20,1385436416)?; false } catch { Invalid { why } => why.contains("CRC") }
+    assert bad
+}
+
+test "packed lengths use four initial bits and offset bases use a biased distance" {
+    let v: Vec<u8> = [227,129,1,128,0]
+    let record = pack_header(v.view_of(),140,20)?
+    assert record.kind == "ofs" && record.size == 2067 && record.start == 5 && record.offset == 12
+    let bad = try { pack_header(v.view_of(),128,20)?; false } catch { Invalid { .. } => true }
+    assert bad
+}
+
+test "reference deltas name the base using the configured width" {
+    let v: Vec<u8> = [114]
+    for i in 0..20 { v.push(17u8) }
+    let record = pack_header(v.view_of(),12,20)?
+    assert record.kind == "ref" && record.base == branch_id() && record.start == 21
+    let short = try { pack_header(v.view_of(),12,32)?; false } catch { Invalid { .. } => true }
+    assert short
+}
+
+test "reserved codes, overlong fields and a zero distance are errors" {
+    let records: Vec<Vec<u8>> = [[0],[80],[144],[96,0],[96,128],[176,255,255,255,255,255,255]]
+    for v in records {
+        let bad = try { pack_header(v.view_of(),400,20)?; false } catch { Invalid { .. } => true }
+        assert bad
+    }
+}

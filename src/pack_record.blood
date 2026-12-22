@@ -1,0 +1,76 @@
+namespace lode
+
+struct PackHeader {
+    kind: str,
+    size: u64,
+    start: u64,
+    base: str = "",
+    offset: u64 = 0,
+}
+
+struct PackRecord { head: PackHeader, body: Vec<u8> }
+
+fn pack_header(data: [u8], offset: u64, bytes: u64) -> PackHeader fails { Invalid } {
+    if data.len() == 0 { fail Invalid { why: "empty pack record" } }
+    let names = ["","commit","tree","blob","tag","","ofs","ref"]
+    let byte = data[0].to_u64()
+    let kind = names[(byte >> 4)&7]
+    if kind == "" { fail Invalid { why: "reserved pack object type" } }
+    let size = byte&15
+    let shift = 4u64
+    let pos = 1u64
+    while byte >= 128 {
+        if pos == data.len() || shift > 24 { fail Invalid { why: "invalid packed size" } }
+        byte = data[pos].to_u64()
+        pos += 1
+        size += (byte&127) << shift
+        shift += 7
+    }
+    if size > 16777216 { fail Invalid { why: "packed record exceeds 16 MiB" } }
+    let result = PackHeader { kind: kind, size: size, start: pos }
+    if kind == "ref" {
+        if data.len()-pos < bytes { fail Invalid { why: "truncated base object name" } }
+        result.base = std.enc.hex_str(data[pos..pos+bytes])
+        result.start = pos+bytes
+    }
+    if kind == "ofs" {
+        let distance = 0u64
+        while true {
+            if pos == data.len() || distance >= (1u64 << 55) { fail Invalid { why: "invalid offset encoding" } }
+            byte = data[pos].to_u64()
+            pos += 1
+            distance = distance*128+(byte&127)
+            if byte < 128 { break }
+            distance += 1
+        }
+        if distance == 0 || distance+12 > offset { fail Invalid { why: "invalid delta base offset" } }
+        result.offset = offset-distance
+        result.start = pos
+    }
+    result
+}
+
+fn unpack_record(data: [u8], offset: u64, bytes: u64, crc: u64) -> PackRecord fails { Invalid } {
+    if std.hash.crc32(data).to_u64() != crc { fail Invalid { why: "packed record CRC mismatch at $offset" } }
+    let head = pack_header(data,offset,bytes)?
+    let body = inflate(data[head.start..data.len()],head.size)?
+    if body.len() != head.size { fail Invalid { why: "packed size mismatch at $offset" } }
+    PackRecord { head: head, body: body }
+}
+
+fn read_record(pack: Pack, row: PackRow) -> PackRecord needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let size = row.end-row.offset
+    if size > 17825792 { fail Invalid { why: "oversized packed record" } }
+    let raw = section(pack.path,row.offset,size)?
+    unpack_record(raw.view_of(),row.offset,row.id.len()/2,row.crc)?
+}
+
+fn packed_object(repo: Repository, id: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    for pack in repo.packs {
+        let i = pack.index.by_id.get(id) ?? continue
+        let record = read_record(pack,pack.index.rows[i])?
+        if record.head.kind == "ofs" || record.head.kind == "ref" { fail Invalid { why: "object $id requires delta resolution" } }
+        return Object { kind: record.head.kind, data: record.body }
+    }
+    fail Invalid { why: "object $id not found" }
+}

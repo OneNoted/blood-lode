@@ -64,7 +64,7 @@ fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { In
     let id = object_name(value,repo.width)?
     let dir = "${repo.dir}/objects/${id[0..2]}"
     let file = "$dir/${id[2..id.len()]}"
-    if !directory(dir)? || !std.sys.Fs.exists(file)? { fail Invalid { why: "loose object $id not found" } }
+    if !directory(dir)? || !std.sys.Fs.exists(file)? { return packed_object(repo,id)? }
     let raw = bounded(file,17825792)?
     loose(raw.view_of())?
 }
