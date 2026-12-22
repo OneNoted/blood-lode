@@ -80,7 +80,7 @@ function about() {
     reviewing?(comparison.mode==="direct"?"Each patch compares the selected tip with the opposite tip.":"Each patch compares the selected tip with their unique merge base."): "Releases follow first-parent tags. A release diff compares its tree with the previous release. A commit diff compares with its first parent, including for merges.",
     reviewing?"Choose an endpoint to see its complete tree and the changes leading to it. Individual commit patches always use the first parent.":"Chart columns show additions above and removals below the baseline on square-root scales. Wide histories combine adjacent commits within each release. The chart follows graph order from older to newer.",
     unit(report.redacted,"line")+" redacted and "+unit(report.omitted,"preview")+" unavailable. Review source and historical content before sharing.",
-    "Press / to search, Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
+    "Press / to search, J or K to step through filtered results and Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
   ]) content.append(put("p","",text))
   $("details").showModal()
 }
@@ -150,7 +150,12 @@ document.addEventListener("keydown",event=>{
     drawer(false)
     if (expanded) focusFile()
   }
-  if (event.key==="/" && !event.target.matches("input,select")) {
+  if (event.target.matches?.("input,select,textarea")) return
+  if (event.key==="j" || event.key==="k") {
+    event.preventDefault()
+    stepPath(event.key==="j"?1:-1)
+  }
+  if (event.key==="/") {
     event.preventDefault()
     search()
   }

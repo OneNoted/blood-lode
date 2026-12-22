@@ -123,14 +123,45 @@ function fileName(f) {
   name.title=path
   return name
 }
-function paths(scroll=false) {
-  const nav=$("paths")
-  nav.replaceChildren()
+function matchingPaths() {
   const q=$("filter").value.trim().toLowerCase()
+  const matches=[]
   items().forEach((item,i)=>{
     if (language && language!==item.lang) return
-    const key=[item.path,item.prior,item.subject,item.id,item.kind,item.name].join(" ")
-    if (!key.toLowerCase().includes(q)) return
+    if (q && ![item.path,item.prior,item.subject,item.id,item.kind,item.name].join(" ").toLowerCase().includes(q)) return
+    matches.push(i)
+  })
+  return matches
+}
+function stepPath(direction) {
+  if (state.tab==="Notes") return
+  const indices=matchingPaths()
+  const pos=indices.indexOf(state.f)
+  const next=pos<0?(direction>0?0:indices.length-1):pos+direction
+  if (next>=0 && next<indices.length) selectFile(indices[next])
+}
+function paths(scroll=false,page=0) {
+  const nav=$("paths")
+  nav.replaceChildren()
+  const q=$("filter").value.trim()
+  const list=items(),matches=matchingPaths()
+  const size=180
+  if (scroll) page=Math.floor(Math.max(0,matches.indexOf(state.f))/size)
+  const start=page*size
+  function pageLink(previous) {
+    const target=previous?page-1:page+1
+    const label=(previous?"Previous":"Next")+" · "+(target*size+1)+"–"+Math.min((target+1)*size,matches.length)+" of "+count(matches.length)
+    return action("pageLink",label,()=>{
+      paths(false,target)
+      const rows=nav.querySelectorAll(".path")
+      const edge=previous?rows[rows.length-1]:rows[0]
+      edge?.focus()
+      edge?.scrollIntoView({block:"nearest",inline:"nearest"})
+    })
+  }
+  if (page) nav.append(pageLink(true))
+  for (const i of matches.slice(start,start+size)) {
+    const item=list[i]
     const b=action("path"+(i===state.f?" selected":""),"",()=>selectFile(i))
     if (state.tab==="Source") b.append(icon("file"),fileName(item))
     else if (state.tab==="Symbols") {
@@ -155,7 +186,9 @@ function paths(scroll=false) {
     }
     if (i===state.f) b.setAttribute("aria-current","true")
     nav.append(b)
-  })
+  }
+  if (start+size<matches.length) nav.append(pageLink(false))
+  if (!scroll) nav.scrollTop=nav.scrollLeft=0
   if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
   if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest",inline:"center"})
 }

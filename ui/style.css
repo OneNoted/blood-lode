@@ -339,3 +339,4 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
   .tools .side { padding-inline:6px }
 }
 .lineEnding { color:var(--muted); font:11px/1.65 var(--mono); align-self:center; padding:0 6px; border:1px solid var(--rule); border-radius:4px; background:var(--paper); margin-inline-end:5px }
+.pageLink { font-size:12px; color:var(--violet); padding:10px; white-space:nowrap; width:100%; min-width:max-content }

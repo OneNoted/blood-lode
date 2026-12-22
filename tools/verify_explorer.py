@@ -68,6 +68,33 @@ def check(root):
         },{once:true})
         if (document.querySelectorAll(".path").length===5) document.querySelectorAll(".endpoint")[1].click()
     ""","1220,820")
+    large = Fixture(root/"large",bare=True)
+    data = large.blob(b"Rainfall\\n")
+    tree = large.tree({f"site-{i:03}.txt":("100644",data) for i in range(510)})
+    large.git("update-ref","refs/heads/main",large.commit("Survey sites",tree))
+    browser(root,lode("explore",large.path).decode(),"""
+        const all=s=>[...document.querySelectorAll(s)]
+        const one=s=>document.querySelector(s)
+        const wait=run=>new Promise(resolve=>{
+          window.addEventListener("hashchange",resolve,{once:true})
+          run()
+        })
+        async function pageCheck() {
+          if (all(".path").length>200) throw new Error("Unbounded page")
+          one(".pageLink").click()
+          await wait(()=>one(".path").click())
+          if (!one(".filePath").textContent.includes("180")) throw new Error("Page position")
+          await wait(()=>document.dispatchEvent(new KeyboardEvent("keydown",{key:"k"})))
+          if (!one(".filePath").textContent.includes("179")) throw new Error("Previous page")
+          one("#filter").value="site-50"
+          one("#filter").dispatchEvent(new Event("input"))
+          if (all(".path").length!==10) throw new Error("Page-limited search")
+          await wait(()=>document.dispatchEvent(new KeyboardEvent("keydown",{key:"j"})))
+          if (!one(".filePath").textContent.includes("500")) throw new Error("Jump to match")
+          document.body.textContent="PASS explorer"
+        }
+        pageCheck().catch(e=>document.body.textContent=e.stack)
+    ""","1080,780")
     private = Fixture(root/"filtered")
     private_fixture(private)
     tip = private.oid("rev-parse","HEAD")
