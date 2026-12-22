@@ -101,3 +101,30 @@ test "replacement spans reconstruct every short document" {
         }
     }
 }
+
+fn render_edits(a: str, b: str, context: u64) -> str {
+    let v: Vec<u8> = []
+    unified(mut v,compare_text(a,b),context)
+    std.text.from_utf8_slice(v.view_of()) ?? ""
+}
+
+test "empty files address line zero and single lines omit the count" {
+    assert render_edits("","new\n",3) == "@@ -0,0 +1 @@\n+new\n"
+    assert render_edits("one\ntwo\n","",3) == "@@ -1,2 +0,0 @@\n-one\n-two\n"
+    assert render_edits("a\nb\n","a\nx\nb\n",0) == "@@ -1,0 +2 @@\n+x\n"
+    assert render_edits("x\n","x\n",3) == ""
+}
+
+test "touching context windows combine and disjoint windows retain their offsets" {
+    let a = "a\nb\nc\nd\ne\nf\n"
+    let b = "a\nred\nblue\nc\nd\nyellow\nf\n"
+    let diff = compare_text(a,b)
+    assert diff.added == 3 && diff.removed == 2
+    assert render_edits(a,b,1) == "@@ -1,6 +1,7 @@\n a\n-b\n+red\n+blue\n c\n d\n-e\n+yellow\n f\n"
+    assert render_edits(a,b,0) == "@@ -2 +2,2 @@\n-b\n+red\n+blue\n@@ -5 +6 @@\n-e\n+yellow\n"
+}
+
+test "missing final newline markers follow the affected side" {
+    assert render_edits("a\nb","a\nb\n",1) == "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n"
+    assert render_edits("a\nb\n","a\nb",0) == "@@ -2 +2 @@\n-b\n+b\n\\ No newline at end of file\n"
+}
