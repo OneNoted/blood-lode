@@ -1,0 +1,40 @@
+namespace lode
+
+test "copy and literal instructions compose in output order" {
+    let source = std.text.to_bytes("spring field")
+    let plan: Vec<u8> = [12,16,144,6,5,32,114,97,105,110,145,7,5]
+    let out = expand(source.view_of(),plan.view_of())?
+    assert (std.text.from_utf8_slice(out.view_of()) ?? "") == "spring rainfield"
+}
+
+test "copy instructions may omit low bytes or encode a 64 KiB default" {
+    let source = std.text.to_bytes(std.text.repeat("A",65536))
+    source[256] = 90u8
+    let plan: Vec<u8> = [128,128,4,128,128,4,128]
+    let all = expand(source.view_of(),plan.view_of())?
+    assert all.len() == 65536 && all[256] == 90
+    let sparse: Vec<u8> = [128,128,4,128,2,162,1,1]
+    let chunk = expand(source.view_of(),sparse.view_of())?
+    assert chunk.len() == 256 && chunk[0] == 90
+}
+
+test "delta data can be binary, repeated or empty" {
+    let before: Vec<u8> = [0,254]
+    let plan: Vec<u8> = [2,6,144,2,2,255,1,144,2]
+    let output = expand(before.view_of(),plan.view_of())?
+    assert output.len() == 6 && output[2] == 255 && output[5] == 254
+    let empty: Vec<u8> = [2,0]
+    assert expand(before.view_of(),empty.view_of())?.len() == 0
+}
+
+test "invalid delta programs never return a partial result" {
+    let before: Vec<u8> = [1,2]
+    let invalid: Vec<Vec<u8>> = [
+        [],[128],[2,128],[1,0],[2,1],[2,0,0],[2,1,1],[2,1,2,1,2],[2,1,144],[2,2,145,1,2],
+        [2,1,128],[2,3,144,3],[2,1,144,1,1,1],[2,128,128,128,128,1],
+    ]
+    for plan in invalid {
+        let rejected = try { expand(before.view_of(),plan.view_of())?; false } catch { Invalid { .. } => true }
+        assert rejected
+    }
+}
