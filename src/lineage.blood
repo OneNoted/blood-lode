@@ -1,0 +1,79 @@
+namespace lode
+
+struct Version {
+    id: str,
+    time: u64,
+    subject: str,
+    change: Change,
+}
+
+fn version(item: Commit, change: Change) -> Version {
+    Version { id: item.id, time: item.time, subject: item.subject, change: change }
+}
+
+fn introduction(entry: Entry, shallow: bool) -> Change {
+    Change { code: if shallow { "B" } else { "A" }, before: absent(), after: entry }
+}
+
+fn continue_line(change: Change) -> bool {
+    change.before.id != "" && change.code != "T"
+}
+
+fn moved_to(items: Vec<Change>, path: str) -> Change fails { Invalid } {
+    for pair in items {
+        if pair.after.path == path { return pair }
+    }
+    fail Invalid { why: "no entry in the changed snapshot for ${display_path(path)}" }
+}
+
+fn previous_file(repo: Repository, current: Entry, prior: str, now: str, similar: bool) -> Change needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if prior == now { return Change { code: "", before: current, after: current } }
+    let older = optional_path(repo,prior,current.path)?
+    if older.id != "" && older.kind != "tree" {
+        return Change { code: change_kind(older,current), before: older, after: current }
+    }
+    let items = exact_moves(changed_files(repo,prior,now)?)
+    let pair = moved_to(items,current.path)?
+    if pair.code != "A" || !similar { return pair }
+    moved_to(edited_moves(repo,items)?,current.path)?
+}
+
+fn lineage(repo: Repository, name: str, path: str, similar: bool) -> Vec<Version> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let tip = commit_at(repo,resolve(repo,name)?)?
+    let current = at_path(repo,tip.tree,path)?
+    if current.kind == "tree" { fail Invalid { why: "choose a file" } }
+    let result: Vec<Version> = []
+    let seen: Map<str,bool> = Map.new()
+    for i in 0..50000 {
+        if seen.get(tip.id) ?? false { fail Invalid { why: "cycle in file history" } }
+        seen.insert(tip.id,true)
+        if tip.parents.len() == 0 {
+            result.push(version(tip,introduction(current,repo.cuts.get(tip.id) ?? false)))
+            return result
+        }
+        let parent = commit_at(repo,tip.parents[0])?
+        let change = previous_file(repo,current,parent.tree,tip.tree,similar)?
+        if change.code != "" { result.push(version(tip,change)) }
+        if !continue_line(change) { return result }
+        current = change.before
+        tip = parent
+    }
+    fail Invalid { why: "file history exceeds 50000 commits" }
+}
+
+fn version_row(item: Version) -> str {
+    let change = item.change
+    let path = display_path(change.after.path)
+    if change.code.starts_with("R") { path = "${display_path(change.before.path)}\t$path" }
+    "${item.id}\t${item.time}\t${change.code}\t$path\t${item.subject}\n"
+}
+
+fn follow_cli(path: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    let file = std.sys.Env.arg(3) ?? ""
+    let mode = std.sys.Env.arg(4) ?? ""
+    if path == "" || name == "" || file == "" || (mode != "" && mode != "--exact") || (std.sys.Env.arg(5) ?? "") != "" {
+        fail Invalid { why: "usage: lode follow REPO REV PATH [--exact]" }
+    }
+    let versions = lineage(open_repo(path)?,name,file,mode != "--exact")?
+    for item in versions { out(version_row(item))? }
+}

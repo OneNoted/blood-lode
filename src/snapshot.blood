@@ -29,11 +29,18 @@ fn directory_items(repo: Repository, id: str) -> Vec<Entry> needs { std.sys.Fs }
 }
 
 fn at_path(repo: Repository, tree: str, path: str) -> Entry needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let result = optional_path(repo,tree,path)?
+    if result.id == "" { fail Invalid { why: "no entry named ${display_path(path)}" } }
+    result
+}
+
+fn optional_path(repo: Repository, tree: str, path: str) -> Entry needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if !valid_path(path) { fail Invalid { why: "expected a relative tree path" } }
     let item = Entry { mode: "040000", kind: "tree", id: tree, path: "" }
     for component in path.split("/") {
-        if item.kind != "tree" { fail Invalid { why: "path traverses a non-directory" } }
-        item = child(directory_items(repo,item.id)?,component)?
+        if item.kind != "tree" { return absent() }
+        let entries = directory_items(repo,item.id)?
+        item = child(entries,component) ?? return absent()
     }
     item.path = path
     item

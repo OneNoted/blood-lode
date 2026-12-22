@@ -1,0 +1,27 @@
+namespace lode
+
+test "a rename follows its source and keeps both paths in the report" {
+    let rename = Change { code: "R075", before: blob("a/file",branch_id()), after: blob("b/file",tag_id()) }
+    let item = node("tip",100,["root"])
+    item.subject = "Rename the reading"
+    let record = version(item,rename)
+    assert record.change.before.path == "a/file"
+    assert version_row(record) == "tip\t100\tR075\ta/file\tb/file\tRename the reading\n"
+}
+
+test "follow distinguishes additions, shallow roots and file type changes" {
+    let path = blob("note",branch_id())
+    assert introduction(path,false).code == "A"
+    assert introduction(path,true).code == "B"
+    assert !continue_line(introduction(path,false))
+    let swapped = Change { code: "T", before: file("note",tag_id(),"120000"), after: path }
+    assert !continue_line(swapped)
+    assert continue_line(Change { code: "M", before: path, after: blob("note",tag_id()) })
+}
+
+test "a lookup does not select unrelated removals" {
+    let items = exact_moves(by_path([blob("old",branch_id()),blob("gone",tag_id())],[blob("new",branch_id())]))
+    assert moved_to(items,"new")?.before.path == "old"
+    let bad = try { moved_to(items,"gone")?; false } catch { Invalid { .. } => true }
+    assert bad
+}
