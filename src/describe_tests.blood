@@ -115,3 +115,42 @@ test "the longest shared prefix controls abbreviation length" {
     assert distinguish("0123456789","0123456789",4) == 4
     assert distinguish("0123456789","0123456788",4) == 10
 }
+
+test "a merged side change is contained only when all parents are followed" {
+    let graph = topology(diamond())?
+    let map = descendants(graph,"east",false)?
+    assert map[2].known && map[2].distance == 0
+    assert map[3].known && map[3].parent == 2 && map[4].distance == 2
+    assert !map[1].known && !map[0].known
+    let trunk = descendants(graph,"east",true)?
+    assert trunk[2].known && !trunk[3].known && !trunk[4].known
+}
+
+test "containment chooses the shortest parent route and breaks ties by parent order" {
+    let items = diamond()
+    items.push(node("shortcut",1,["tip","root"]))
+    items.push(node("elsewhere",200,[]))
+    let map = descendants(topology(items)?,"root",false)?
+    assert map[3].parent == 1
+    assert map[5].parent == 2 && map[5].distance == 1
+    assert !map[6].known
+}
+
+test "all matching aliases appear but a disconnected target yields no rows" {
+    let graph = topology(diamond())?
+    let names = [
+        NamedTip { name: "refs/heads/main", id: "tip" },
+        NamedTip { name: "refs/tags/v1", id: "west" },
+        NamedTip { name: "refs/tags/v2", id: "tip" },
+    ]
+    assert containing_rows(graph,names,"east",false)? == "refs/heads/main\nrefs/tags/v2\n"
+    assert containing_rows(graph,names,"absent",false)? == ""
+    assert containing_rows(graph,names,"east",true)? == ""
+}
+
+test "branch and tag selections cannot be combined" {
+    let options = containment_options(["--first-parent","--branches"])?
+    assert options.first && options.prefix == "refs/heads/"
+    let bad = try { containment_options(["--tags","--branches"])?; false } catch { Invalid { .. } => true }
+    assert bad
+}

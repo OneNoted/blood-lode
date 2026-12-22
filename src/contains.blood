@@ -1,0 +1,60 @@
+namespace lode
+
+struct NamedTip {
+    name: str,
+    id: str,
+}
+
+struct ContainmentOptions {
+    prefix: str = "refs/",
+    first: bool = false,
+}
+
+fn containment_options(flags: Vec<str>) -> ContainmentOptions fails { Invalid } {
+    let options = ContainmentOptions {}
+    for arg in flags {
+        if arg == "" { continue }
+        if arg == "--first-parent" && !options.first { options.first = true }
+        else if arg == "--tags" && options.prefix == "refs/" { options.prefix = "refs/tags/" }
+        else if arg == "--branches" && options.prefix == "refs/" { options.prefix = "refs/heads/" }
+        else { fail Invalid { why: "choose --tags or --branches and optionally --first-parent" } }
+    }
+    options
+}
+
+fn containing_rows(graph: Graph, names: Vec<NamedTip>, target: str, first: bool) -> str fails { Invalid } {
+    let routes = descendants(graph,target,first)?
+    let rows: Vec<u8> = []
+    for name in names {
+        let slot = graph.index.get(name.id) ?? fail Invalid { why: "missing named commit" }
+        if routes[slot].known { rows.push_str("${name.name}\n") }
+    }
+    std.text.from_utf8_slice(rows.view_of()) ?? ""
+}
+
+fn contains_revision(repo: Repository, revision: str, options: ContainmentOptions)
+    -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let target = start_commit(repo,revision)?
+    let refs = references(repo)?
+    let names = refs.keys()
+    names.sort()
+    let selected: Vec<NamedTip> = []
+    let roots = Pending {}
+    for name in names {
+        if !name.starts_with(options.prefix) { continue }
+        let item = peel(repo,follow(refs,name)?)?
+        if item.object.kind != "commit" { continue }
+        selected.push(NamedTip { name: name, id: item.id })
+        enqueue(mut roots,item.id)?
+    }
+    let graph = reachable(repo,roots.ids)?
+    containing_rows(graph,selected,target,options.first)?
+}
+
+fn contains_cli(path: str, revision: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
+    if path == "" || revision == "" || (std.sys.Env.arg(5) ?? "") != "" {
+        fail Invalid { why: "usage: lode contains REPO REV [--tags|--branches] [--first-parent]" }
+    }
+    let options = containment_options([std.sys.Env.arg(3) ?? "",std.sys.Env.arg(4) ?? ""])?
+    out(contains_revision(open_repo(path)?,revision,options)?)?
+}
