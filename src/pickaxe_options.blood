@@ -4,11 +4,13 @@ struct Pickaxe {
     search: SearchOptions,
     first: bool,
     commits: bool,
+    lines: bool,
 }
 
 fn pickaxe_options(term: str, args: Vec<str>) -> Pickaxe fails { Invalid } {
     let first = false
     let commits = false
+    let lines = false
     let tokens: Vec<str> = []
     let i = 0u64
     let all = false
@@ -17,6 +19,7 @@ fn pickaxe_options(term: str, args: Vec<str>) -> Pickaxe fails { Invalid } {
         i += 1
         if arg == "--first-parent" && !first { first = true }
         else if arg == "--commits" && !commits { commits = true }
+        else if arg == "--lines" && !lines { lines = true }
         else if arg == "--all" && !all { all = true }
         else {
             tokens.push(arg)
@@ -30,7 +33,7 @@ fn pickaxe_options(term: str, args: Vec<str>) -> Pickaxe fails { Invalid } {
     }
     if first && (all || options.rev.contains("..")) { fail Invalid { why: "--first-parent expects a single tip" } }
     if options.output != "matches" { fail Invalid { why: "use --commits for commit IDs only" } }
-    Pickaxe { search: options, first: first, commits: commits }
+    Pickaxe { search: options, first: first, commits: commits, lines: lines }
 }
 
 fn search_order(window: WalkWindow, first: bool) -> Vec<u64> fails { Invalid } {

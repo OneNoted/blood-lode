@@ -146,3 +146,29 @@ test "cached occurrence counts distinguish an absent entry and a known miss" {
     assert (cache.counts.get("a") ?? 8) == 0
     assert !cache.counts.contains("")
 }
+
+fn reviewed_matches(left: str, right: str, args: Vec<str>) -> str fails { Invalid } {
+    let choice = pickaxe_options("rain",args)?
+    assert choice.lines
+    let rows: Vec<u8> = []
+    patch_matches(mut rows,"ab","src/read",left,right,choice)?
+    std.text.from_utf8_slice(rows.view_of()) ?? ""
+}
+
+test "equal counts can still have changed matching lines" {
+    let left = "rain\nread rain 15\ncloud\n"
+    let right = "rain\nread rain 17\ncloud\n"
+    let lines = reviewed_matches(left,right,["--lines"])?
+    assert lines == "ab\t-2\tsrc/read\tread rain 15\nab\t+2\tsrc/read\tread rain 17\n"
+    assert reviewed_matches(left,right,["--lines","--commits"])? == "ab\n"
+}
+
+test "matching context is not itself a patch hit" {
+    assert reviewed_matches("rain\ncloud","rain\ndry",["--lines"])? == ""
+    assert reviewed_matches("Rain\n","rain\n",["--lines"])? == "ab\t+1\tsrc/read\train\n"
+}
+
+test "removed and added lines have independent positions and mixed endings" {
+    let lines = reviewed_matches("a\nrain\r\n","rainfall\nb\nRAIN",["-w","-i","--lines"])?
+    assert lines == "ab\t-2\tsrc/read\train\nab\t+3\tsrc/read\tRAIN\n"
+}

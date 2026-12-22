@@ -5,6 +5,11 @@ struct Contents { text: str = "", binary: bool = false }
 fn contents(raw: [u8]) -> Contents fails { Invalid } {
     if std.bytes.find_byte(raw,0,raw.len(),0u8) != raw.len() { return Contents { binary: true } }
     let text = std.text.from_utf8_slice(raw) ?? return Contents { binary: true }
+    validate_diff_text(text)?
+    Contents { text: text }
+}
+
+fn validate_diff_text(text: str) fails { Invalid } {
     if text.len() > 4194304 { fail Invalid { why: "text file exceeds 4 MiB" } }
     let offset = 0u64
     let lines = 0u64
@@ -13,7 +18,6 @@ fn contents(raw: [u8]) -> Contents fails { Invalid } {
         if lines > 100000 { fail Invalid { why: "file exceeds 100000 lines" } }
         offset = std.text.find_byte_in(text,offset,text.len(),10u8)+1
     }
-    Contents { text: text }
 }
 
 fn file_contents(repo: Repository, item: Entry) -> Contents needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

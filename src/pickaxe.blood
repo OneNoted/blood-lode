@@ -41,9 +41,7 @@ fn pickaxe(repo: Repository, options: Pickaxe) -> Vec<u8> needs { std.sys.Fs } f
         cache.changes += changes.len()
         if cache.changes > 1000000 { fail Invalid { why: "over one million file changes, choose a smaller range" } }
         for item in search_changes(changes,options.search.path) {
-            let old = blob_count(repo,item.before,options.search.query,mut cache)?
-            let fresh = blob_count(repo,item.after,options.search.query,mut cache)?
-            let hit = occurrence_row(mut rows,commit.id,item,old,fresh,options)
+            let hit = search_change(repo,commit.id,item,options,mut cache,mut rows)?
             if hit && options.commits { break }
             if rows.len() > 67108864 { fail Invalid { why: "results exceed 64 MiB, use --commits" } }
         }
@@ -52,7 +50,7 @@ fn pickaxe(repo: Repository, options: Pickaxe) -> Vec<u8> needs { std.sys.Fs } f
 }
 
 fn pickaxe_cli(path: str, term: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, std.sys.IoError } {
-    if path == "" || term == "" { fail Invalid { why: "usage: lode pickaxe REPO TERM [REV|RANGE|--all] [--first-parent] [--path PATH] [-i] [-w] [--commits]" } }
+    if path == "" || term == "" { fail Invalid { why: "usage: lode pickaxe REPO TERM [REV|RANGE|--all] [--first-parent] [--path PATH] [-i] [-w] [--lines] [--commits]" } }
     let options = pickaxe_options(term,search_arguments()?)?
     let rows = pickaxe(open_repo(path)?,options)?
     std.sys.Stdio.write_out(rows.view_of())?
