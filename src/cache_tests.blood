@@ -83,3 +83,40 @@ test "previews use the export object store and still apply text filtering" {
     let n = source_index(cached_fixture(),entry,mut pool)?
     assert pool.rows[n].text == "[redacted]\n"
 }
+
+fn scoped_store() -> TreeStore {
+    let store = TreeStore {}
+    let unrelated = Entry { mode: "040000", kind: "tree", path: "unrelated", id: "not-loaded" }
+    let source = Entry { mode: "040000", kind: "tree", path: "src", id: "left" }
+    store.nodes.insert("old",[source,unrelated])
+    source.id = "right"
+    store.nodes.insert("next",[source,unrelated])
+    store.nodes.insert("left",[blob("rain",branch_id()),blob("wind",branch_id())])
+    store.nodes.insert("right",[blob("rain",tag_id()),blob("snow",tag_id())])
+    store
+}
+
+test "a scoped snapshot avoids unrelated objects and leaves cached names unchanged" {
+    let repo = cached_fixture()
+    let store = scoped_store()
+    let one = scoped_files(repo,"old","src/rain",mut store)?
+    assert one.len() == 1 && one[0].path == "src/rain" && one[0].id == branch_id()
+    let src = scoped_files(repo,"next","src",mut store)?
+    assert src.len() == 2 && src[1].path == "src/snow"
+    assert stored_items(repo,"right",mut store)?[1].path == "snow"
+}
+
+test "missing paths and files used as directories do not trigger traversal" {
+    let store = scoped_store()
+    for path in ["src/nothing","src/rain/more","extra"] {
+        assert scoped_files(cached_fixture(),"old",path,mut store)?.len() == 0
+    }
+    assert scoped_files(cached_fixture(),"","src",mut store)?.len() == 0
+}
+
+test "cached file history resolves just the previous path before attempting a rename" {
+    let store = scoped_store()
+    let item = blob("src/rain",tag_id())
+    let change = previous_file(cached_fixture(),item,"old","next",true,mut store)?
+    assert change.code == "M" && change.before.id == branch_id()
+}

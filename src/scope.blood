@@ -1,0 +1,13 @@
+namespace lode
+
+fn scoped_files(repo: Repository, tree: str, path: str, mut store: TreeStore) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if tree == "" { return [] }
+    if path == "" { return stored_snapshot(repo,tree,mut store)? }
+    let item = stored_path(repo,tree,path,mut store)?
+    if item.id == "" { return [] }
+    if item.kind != "tree" { return [item] }
+    let output: Vec<Entry> = []
+    let visits = 0u64
+    descend(repo,item.id,"$path/",0,mut output,mut visits,mut store)?
+    output
+}

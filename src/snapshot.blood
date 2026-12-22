@@ -35,11 +35,17 @@ fn at_path(repo: Repository, tree: str, path: str) -> Entry needs { std.sys.Fs }
 }
 
 fn optional_path(repo: Repository, tree: str, path: str) -> Entry needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let store = TreeStore {}
+    stored_path(repo,tree,path,mut store)?
+}
+
+fn stored_path(repo: Repository, tree: str, path: str, mut store: TreeStore) -> Entry needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if !valid_path(path) { fail Invalid { why: "expected a relative tree path" } }
+    if tree == "" { return absent() }
     let item = Entry { mode: "040000", kind: "tree", id: tree, path: "" }
     for component in path.split("/") {
         if item.kind != "tree" { return absent() }
-        let entries = directory_items(repo,item.id)?
+        let entries = stored_items(repo,item.id,mut store)?
         item = child(entries,component) ?? return absent()
     }
     item.path = path

@@ -26,13 +26,13 @@ fn moved_to(items: Vec<Change>, path: str) -> Change fails { Invalid } {
     fail Invalid { why: "no entry in the changed snapshot for ${display_path(path)}" }
 }
 
-fn previous_file(repo: Repository, current: Entry, prior: str, now: str, similar: bool) -> Change needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn previous_file(repo: Repository, current: Entry, prior: str, now: str, similar: bool, mut store: TreeStore) -> Change needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if prior == now { return Change { code: "", before: current, after: current } }
-    let older = optional_path(repo,prior,current.path)?
+    let older = stored_path(repo,prior,current.path,mut store)?
     if older.id != "" && older.kind != "tree" {
         return Change { code: change_kind(older,current), before: older, after: current }
     }
-    let items = exact_moves(changed_files(repo,prior,now)?)
+    let items = exact_moves(stored_changes(repo,prior,now,mut store)?)
     let pair = moved_to(items,current.path)?
     if pair.code != "A" || !similar { return pair }
     moved_to(edited_moves(repo,items)?,current.path)?
@@ -40,7 +40,9 @@ fn previous_file(repo: Repository, current: Entry, prior: str, now: str, similar
 
 fn lineage(repo: Repository, name: str, path: str, similar: bool) -> Vec<Version> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let tip = commit_at(repo,resolve(repo,name)?)?
-    let current = at_path(repo,tip.tree,path)?
+    let store = TreeStore {}
+    let current = stored_path(repo,tip.tree,path,mut store)?
+    if current.id == "" { fail Invalid { why: "no entry named ${display_path(path)}" } }
     if current.kind == "tree" { fail Invalid { why: "choose a file" } }
     let result: Vec<Version> = []
     let seen: Map<str,bool> = Map.new()
@@ -52,7 +54,7 @@ fn lineage(repo: Repository, name: str, path: str, similar: bool) -> Vec<Version
             return result
         }
         let parent = commit_at(repo,tip.parents[0])?
-        let change = previous_file(repo,current,parent.tree,tip.tree,similar)?
+        let change = previous_file(repo,current,parent.tree,tip.tree,similar,mut store)?
         if change.code != "" { result.push(version(tip,change)) }
         if !continue_line(change) { return result }
         current = change.before

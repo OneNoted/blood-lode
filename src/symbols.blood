@@ -26,7 +26,7 @@ fn read_symbols(repo: Repository, revision: str, scope: str) -> Vec<u8> needs { 
     if scope != "" && !valid_path(scope) { fail Invalid { why: "expected a relative source path" } }
     let tree = selected_tree(repo,revision)?
     let store = TreeStore {}
-    let entries = stored_snapshot(repo,tree,mut store)?
+    let entries = scoped_files(repo,tree,scope,mut store)?
     let rows: Vec<u8> = []
     let found = false
     for entry in entries {

@@ -35,7 +35,7 @@ fn grep_text(mut rows: Vec<u8>, path: str, text: str, options: SearchOptions) fa
 fn grep(repo: Repository, options: SearchOptions) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let store = SearchStore {}
     let root = root_tree(repo,resolve(repo,options.rev)?)?
-    let files = stored_snapshot(repo,root,mut store.trees)?
+    let files = scoped_files(repo,root,options.path,mut store.trees)?
     let rows: Vec<u8> = []
     for file in files {
         if !search_file(file,options.path) { continue }
