@@ -13,7 +13,7 @@ fn bound_tree(graph: Graph, id: str) -> str fails { Invalid } {
 
 fn compare_for_export(repo: Repository, left: str, right: str, mut pool: SourcePool, mut limits: ExportLimits)
     -> ComparisonView needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let items = exact_moves(changed_files(repo,left,right)?)
+    let items = exact_moves(stored_changes(repo,left,right,mut pool.trees)?)
     limits.changes += items.len()
     if limits.changes > 50000 { fail Invalid { why: "over 50000 file changes, choose fewer releases" } }
     comparison_view(repo,items,mut pool)?
@@ -23,7 +23,7 @@ fn edition(repo: Repository, history: Timeline, group: Release, mut pool: Source
     -> Edition needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let position = history.graph.index.get(group.id) ?? fail Invalid { why: "missing release" }
     let current = history.graph.items[position]
-    let entries = snapshot(repo,current.tree)?
+    let entries = stored_snapshot(repo,current.tree,mut pool.trees)?
     limits.snapshots += entries.len()
     if limits.snapshots > 100000 { fail Invalid { why: "over 100000 snapshot entries, choose fewer releases" } }
     let files = file_views(repo,entries,mut pool)?

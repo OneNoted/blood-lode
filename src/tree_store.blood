@@ -1,0 +1,29 @@
+namespace lode
+
+struct TreeStore {
+    raw: ObjectStore = ObjectStore {},
+    nodes: Map<str,Vec<Entry>> = Map.new(),
+    bytes: u64 = 0,
+    entries: u64 = 0,
+    limit: u64 = 65536,
+}
+
+fn stored_items(repo: Repository, id: str, mut store: TreeStore) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if store.nodes.contains(id) {
+        return store.nodes.get(id) ?? fail Invalid { why: "missing cached tree" }
+    }
+    let object = fetch_with(repo,id,mut store.raw)?
+    if object.kind != "tree" { fail Invalid { why: "expected a tree" } }
+    let children = tree_items(object.data.view_of(),repo.width)?
+    let size = object.data.len()
+    if size > 4194304 || children.len() > store.limit { return children }
+    if store.entries+children.len() > store.limit || store.bytes+size > 4194304 || store.nodes.len() >= 8192 {
+        store.nodes = Map.new()
+        store.entries = 0
+        store.bytes = 0
+    }
+    store.entries += children.len()
+    store.bytes += size
+    store.nodes.insert(id,children)
+    children
+}

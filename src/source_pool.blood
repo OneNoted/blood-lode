@@ -10,6 +10,7 @@ struct Preview {
 }
 
 struct SourcePool {
+    trees: TreeStore = TreeStore {},
     rows: Vec<Preview> = [],
     index: Map<str,u64> = Map.new(),
     bytes: u64 = 0,
@@ -56,7 +57,7 @@ fn source_index(repo: Repository, entry: Entry, mut store: SourcePool) -> u64 ne
     if entry.mode == "160000" {
         return remember_body(mut store,Preview { id: entry.id, status: "gitlink" })
     }
-    let obj = fetch(repo,entry.id)?
+    let obj = fetch_with(repo,entry.id,mut store.trees.raw)?
     if obj.kind != "blob" { fail Invalid { why: "file must reference a blob" } }
     let body = preview(entry.id,obj.data.view_of(),33554432-store.bytes)?
     remember_body(mut store,body)

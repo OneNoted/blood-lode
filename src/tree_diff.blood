@@ -39,7 +39,7 @@ fn plan_trees(left: Vec<Entry>, right: Vec<Entry>, prefix: str) -> TreePlan {
     work
 }
 
-fn changed_files(repo: Repository, left: str, right: str) -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn stored_changes(repo: Repository, left: str, right: str, mut store: TreeStore) -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if left == right { return [] }
     let queue = [TreePair { left: left, right: right, prefix: "" }]
     let paths: Map<str,Change> = Map.new()
@@ -48,8 +48,8 @@ fn changed_files(repo: Repository, left: str, right: str) -> Vec<Change> needs {
         let pair = queue[i]
         i += 1
         if pair.depth > 64 || pair.prefix.len() > 4096 { fail Invalid { why: "tree nesting limit" } }
-        let a = if pair.left == "" { [] } else { directory_items(repo,pair.left)? }
-        let b = if pair.right == "" { [] } else { directory_items(repo,pair.right)? }
+        let a = if pair.left == "" { [] } else { stored_items(repo,pair.left,mut store)? }
+        let b = if pair.right == "" { [] } else { stored_items(repo,pair.right,mut store)? }
         let plan = plan_trees(a,b,pair.prefix)
         for file in plan.files { paths.insert(changed_path(file),file) }
         for item in plan.children {
@@ -64,6 +64,11 @@ fn changed_files(repo: Repository, left: str, right: str) -> Vec<Change> needs {
     let result: Vec<Change> = []
     for path in names { result.push(paths.get(path) ?? fail Invalid { why: "missing change" }) }
     result
+}
+
+fn changed_files(repo: Repository, left: str, right: str) -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let store = TreeStore {}
+    stored_changes(repo,left,right,mut store)?
 }
 
 fn selected_tree(repo: Repository, name: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

@@ -54,15 +54,15 @@ fn rev_path(repo: Repository, name: str) -> str needs { std.sys.Fs } fails { Inv
     at_path(repo,root,parts.after)?.id
 }
 
-fn descend(repo: Repository, id: str, prefix: str, depth: u64, mut output: Vec<Entry>, mut visits: u64)
+fn descend(repo: Repository, id: str, prefix: str, depth: u64, mut output: Vec<Entry>, mut visits: u64, mut store: TreeStore)
     needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if depth > 64 || visits >= 100000 || prefix.len() > 4096 { fail Invalid { why: "tree traversal exceeds limit" } }
     visits += 1
-    let entries = directory_items(repo,id)?
+    let entries = stored_items(repo,id,mut store)?
     for item in entries {
         let path = "$prefix${item.path}"
         if item.kind == "tree" {
-            descend(repo,item.id,"$path/",depth+1,mut output,mut visits)?
+            descend(repo,item.id,"$path/",depth+1,mut output,mut visits,mut store)?
         } else {
             if output.len() >= 250000 { fail Invalid { why: "too many files" } }
             output.push(Entry { mode: item.mode, kind: item.kind, id: item.id, path: path })
@@ -70,11 +70,16 @@ fn descend(repo: Repository, id: str, prefix: str, depth: u64, mut output: Vec<E
     }
 }
 
-fn snapshot(repo: Repository, tree: str) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+fn stored_snapshot(repo: Repository, tree: str, mut store: TreeStore) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let output: Vec<Entry> = []
     let visits = 0u64
-    descend(repo,tree,"",0,mut output,mut visits)?
+    descend(repo,tree,"",0,mut output,mut visits,mut store)?
     output
+}
+
+fn snapshot(repo: Repository, tree: str) -> Vec<Entry> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let store = TreeStore {}
+    stored_snapshot(repo,tree,mut store)?
 }
 
 fn list_tree(repo: Repository, name: str, flags: str) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
