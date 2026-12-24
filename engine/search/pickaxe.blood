@@ -22,7 +22,7 @@ pub fn pickaxe(mut r: repo.Repository, graph: history.Graph, commits: Vec<u64>, 
                 .Counts => push_counts(mut r, mut out, mut counts, commit.id, change, search)?,
                 .Lines => push_lines(mut r, mut out, commit.id, change, search)?,
             }
-            if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+            if out.len() > repo.MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
             if search.commits_only && out.len() > before { break }
         }
     }
@@ -62,16 +62,16 @@ priv fn count(mut r: repo.Repository, mut counts: Map<git.Oid, u64>, entry: Opti
 priv fn push_lines(mut r: repo.Repository, mut out: Vec<u8>, commit: git.Oid, change: tree.Change, search: Pickaxe) needs { std.sys.Fs } fails { repo.Fault } {
     let old = patch.contents(mut r, change.before())?
     let new = patch.contents(mut r, change.after())?
-    if old is .Text(before) && new is .Text(after) {
-        push_edits(mut out, "$commit", tree.quoted(change.path()), before, after, search)
+    if move old is .Text(before) && move new is .Text(after) {
+        push_edits(mut out, "$commit", tree.quoted(change.path()), move before, move after, search)
     }
 }
 
-pub fn push_edits(mut out: Vec<u8>, commit: str, name: str, before: Vec<u8>, after: Vec<u8>, search: Pickaxe) {
+pub fn push_edits(mut out: Vec<u8>, commit: str, name: str, move before: Vec<u8>, move after: Vec<u8>, search: Pickaxe) {
     if search.term.count(before) + search.term.count(after) == 0 { return }
-    let old = lines.Text.of(before.clone())
-    let new = lines.Text.of(after.clone())
-    for span in lines.compare(before, after) {
+    let old = lines.Text.of(before)
+    let new = lines.Text.of(after)
+    for span in lines.compare(old.data, new.data) {
         for i in span.a..span.a + span.drop { if push_edit(mut out, commit, name, "-${i + 1}", old.line(i), search) { return } }
         for i in span.b..span.b + span.add { if push_edit(mut out, commit, name, "+${i + 1}", new.line(i), search) { return } }
     }

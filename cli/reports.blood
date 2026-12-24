@@ -23,7 +23,7 @@ pub fn save(found: report.Report, form: Form, output: Option<str>) needs { std.s
     }
     let target = output ?? if form is .Page { name } { name.clone() } else { "-" }
     if target == "-" { return print(std.bytes.of_str(text))? }
-    write(target, text) catch { error => fail repo.Fault.Io(error) }
+    write(target, text) catch { error => fail repo.Fault.Io(std.sys.IoError { path: target.clone(), kind: error.kind }) }
     let commits = found.releases.fold(0) { sum, edition => sum + edition.commits.len() }
     std.sys.Stdio.eprintln("Wrote $target: ${found.releases.len()} of ${found.total_releases} releases, $commits of ${found.total_commits} commits, ${text.len() / 1024} KB")
 }

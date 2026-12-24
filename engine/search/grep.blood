@@ -3,7 +3,6 @@ namespace search
 @derive(Copy, Eq)
 pub enum Listing { Lines, Counts, Files }
 
-priv const MAX_OUTPUT: u64 = 268_435_456
 priv const MAX_SEARCHED: u64 = 4_294_967_296
 
 pub fn grep(mut r: repo.Repository, root: git.Oid, path: str, term: Term, listing: Listing) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
@@ -15,7 +14,7 @@ pub fn grep(mut r: repo.Repository, root: git.Oid, path: str, term: Term, listin
         searched += data.len()
         if searched > MAX_SEARCHED { fail repo.Fault.TooMuch(.SearchedBytes) }
         if !lines.is_binary(data) { push_hits(mut out, file.path, term.hits(data), listing) }
-        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+        if out.len() > repo.MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
     }
     out
 }

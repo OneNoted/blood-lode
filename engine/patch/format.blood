@@ -3,7 +3,6 @@ namespace patch
 @derive(Copy, Eq, cli.Value)
 pub enum Format { Patch, Words, Stats, Names, Raw, Symbols }
 
-priv const MAX_OUTPUT: u64 = 268_435_456
 priv const CONTEXT: u64 = 3
 
 @derive(Copy, Eq)
@@ -87,7 +86,7 @@ pub fn unified(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> nee
         } else {
             push_patch(mut r, mut out, change)?
         }
-        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+        if out.len() > repo.MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
     }
     out
 }

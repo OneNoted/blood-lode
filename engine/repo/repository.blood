@@ -40,8 +40,17 @@ pub fn open(path: str) -> Repository needs { std.sys.Fs } fails { Fault } {
 }
 
 priv fn located(path: str) -> git.Repo needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
-    git.open_bare(path) catch {
-        git.Error.NotARepo => git.discover(path)?,
+    let folder = std.path.resolve(path)?
+    while !std.sys.Fs.exists(std.path.join(folder, ".git"))? {
+        if bare(folder)? is .Some(place) { return place }
+        folder = std.path.parent(folder) ?? fail git.Error.NotARepo
+    }
+    git.discover(folder)?
+}
+
+priv fn bare(folder: str) -> Option<git.Repo> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    try { .Some(git.open_bare(folder)?) } catch {
+        git.Error.NotARepo => .None,
         _ => ?,
     }
 }
@@ -144,7 +153,9 @@ priv fn explain(error: git.Error) -> str {
         .ChecksumMismatch => "its checksum is wrong",
         .DecompressFailed => "it cannot be decompressed",
         .BadRef => "a reference in it cannot be read",
+        .RefLoop => "its references lead in a circle",
+        .InvalidOid => "an object name in it makes no sense",
         .ObjectNotFound => "the object it is based on is missing",
-        other => std.text.show(other),
+        _ => "it cannot be read",
     }
 }

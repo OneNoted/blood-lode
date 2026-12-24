@@ -117,6 +117,9 @@ test "folders, worktrees and bare repositories are found" {
         let other = nested.save("Other", [], [])?
         nested.point("refs/heads/main", other)?
         assert head("/work/project/copy/.git")? == other
+        std.sys.Fs.rename("/work/project/copy/.git", "/work/project/copy.git")?
+        assert head("/work/project/copy.git")? == other && head("/work/project/copy.git/refs/heads")? == other
+        assert head("/work/project/copy")? == commit
         assert said(try open("/work")) == "/work is not in a Git repository"
         std.sys.Fs.make_dir_all("/work/project/.git/reftable")?
         assert said(try open("/work/project")).ends_with("reftable is not supported")
@@ -157,6 +160,11 @@ test "names that mean two things are refused, and a new repository has no HEAD" 
         assert r.resolve("v1")? == one
         box.point("ORIG_HEAD", two)?
         assert r.resolve("ORIG_HEAD")? == two
+        box.write("FETCH_HEAD", "$one\t\tbranch 'main' of somewhere\n$two\tnot-for-merge\tbranch 'side' of somewhere\n")?
+        assert r.resolve("FETCH_HEAD")? == one && said(try r.resolve("MERGE_HEAD")) == "no branch, tag or commit is called MERGE_HEAD"
+        box.write("HEAD", "ref: refs/heads/ring\n")?
+        box.write("refs/heads/ring", "ref: refs/heads/ring\n")?
+        assert said(try r.resolve("HEAD")) == "HEAD is damaged: its references lead in a circle"
     }
 }
 
@@ -167,7 +175,7 @@ test "revisions are read step by step" {
     let .Staged { stage, path: file } = Revision.parse(":2:src/x")? else { fail Fault.BadTerm }
     assert stage == 2 && file == "src/x"
     assert said(try Revision.parse("")) == "cannot read the revision \"\": it is empty"
-    for text in ["^", "~1", "a^{", "a^{word}", "a~99999999999999999999", "a~2000000", "a^x", "a@{1}", ":/fix", ":4:x"] {
+    for text in ["^", "~1", "a^{", "a^{word}", "a~99999999999999999999", "a~2000000", "a^x", "a@{1}", "a..b", "a~1..b", ":/fix", ":4:x"] {
         assert said(try Revision.parse(text)).starts_with("cannot read the revision $text")
     }
 }
@@ -190,7 +198,7 @@ test "revisions lead to parents, trees and files" {
         assert said(try r.resolve("main:src/nope")) == "there is no src/nope in this version"
         assert said(try r.resolve("main:../etc/passwd")) == "../etc/passwd is not a path inside a repository"
         assert said(try r.resolve("beef")) == "no branch, tag or commit is called beef"
-        assert r.shortened(merge, 7)? == merge.short_hex(7)
+        assert r.shortened(merge, 7)? == merge.short_hex(7) && r.shortened(merge, 0)? == "$merge"
     }
 }
 

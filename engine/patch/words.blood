@@ -7,12 +7,12 @@ pub fn words(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> needs
         push_title(mut out, change)
         let old = contents(mut r, change.before())?
         let new = contents(mut r, change.after())?
-        if old is .Text(before) && new is .Text(after) {
-            push_words(mut out, lines.Text.of(before.clone()), lines.Text.of(after.clone()), mut effort)
+        if move old is .Text(before) && move new is .Text(after) {
+            push_words(mut out, lines.Text.of(before), lines.Text.of(after), mut effort)
         } else {
             out.push_str("Binary content differs\n")
         }
-        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+        if out.len() > repo.MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
     }
     out
 }

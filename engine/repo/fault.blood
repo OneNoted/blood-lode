@@ -29,12 +29,12 @@ pub enum Fault {
 }
 
 @derive(Copy, Eq)
-pub enum Limit { Commits, Files, Depth, Changes, Lines, RenameSources, SearchedBytes, Output, Lanes, TagSearch }
+pub enum Limit { Commits, Files, Depth, Changes, SearchedBytes, Output, Lanes, TagSearch }
 
 pub const MAX_COMMITS: u64 = 2_000_000
 pub const MAX_FILES: u64 = 1_000_000
 pub const MAX_DEPTH: u64 = 1_000
-pub const MAX_LINES: u64 = 1_000_000
+pub const MAX_OUTPUT: u64 = 268_435_456
 
 pub fn Limit.advice(limit: Limit) -> str {
     match limit {
@@ -42,8 +42,6 @@ pub fn Limit.advice(limit: Limit) -> str {
         .Files => "more than $MAX_FILES files, choose a path",
         .Depth => "folders nested more than $MAX_DEPTH deep",
         .Changes => "more than $MAX_FILES changed files, choose a smaller range",
-        .Lines => "a file with more than $MAX_LINES lines",
-        .RenameSources => "too many files were added and deleted to compare them all, leave out --similar",
         .SearchedBytes => "more than 4 GiB of source to search, choose a path",
         .Output => "more than 256 MiB of output, choose a path",
         .Lanes => "a graph wider than 64 lanes, use walk",
@@ -59,7 +57,7 @@ impl std.Show for Fault {
 
 priv fn message(fault: Fault) -> str {
     match fault {
-        .Io { error } => "${error.path}: ${error.kind}",
+        .Io { error } => if error.path.is_empty() { "${error.kind}" } else { "${error.path}: ${error.kind}" },
         .NotARepository { path } => "$path is not in a Git repository",
         .NoCommits => "this repository has no commits yet",
         .Unsupported { what } => "$what is not supported",

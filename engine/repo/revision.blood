@@ -15,6 +15,7 @@ pub fn Revision.parse(text: str) -> Revision fails { Fault } {
     if text.is_empty() { fail Fault.BadRevision { text: "\"\"", why: "it is empty" } }
     let colon = std.bytes.find_byte(text, 0, text.len(), ':')
     if colon == 0 { return staged(text)? }
+    if text[..colon].contains("..") { fail Fault.BadRevision { text: text.clone(), why: "one commit is needed here, only walk, graph and pickaxe take a range" } }
     let path: Option<str> = if colon < text.len() { .Some(text[colon + 1..].clone()) } else { .None }
     let words: [u8] = text
     let at: u64 = 0

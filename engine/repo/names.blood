@@ -5,6 +5,7 @@ pub struct Name { pub full: str, pub id: git.Oid }
 pub struct Names { pub all: Vec<Name> }
 
 priv const MAX_LINKS: u64 = 32
+priv const MAX_FETCHED: u64 = 1_048_576
 
 pub fn Repository.names(r: Repository) -> Names needs { std.sys.Fs } fails { Fault } {
     let found = git.refs.list_refs(r.place, "") catch {
@@ -37,10 +38,19 @@ priv fn followed(targets: std.BTreeMap<str, git.refs.RefTarget>, start: git.refs
 
 priv fn Repository.special(r: Repository, name: str) -> Option<git.Oid> needs { std.sys.Fs } fails { Fault } {
     try { .Some(git.refs.resolve_ref_fmt(r.place, r.format, name)?) } catch {
+        git.Error.RefNotFound | git.Error.BadRef if name != "HEAD" => r.first_fetched(name)?,
         git.Error.RefNotFound => .None,
         std.sys.IoError { path, kind } => fail unreadable(path, kind),
         error => fail Fault.Damaged { what: name.clone(), why: explain(error) },
     }
+}
+
+priv fn Repository.first_fetched(r: Repository, name: str) -> Option<git.Oid> needs { std.sys.Fs } fails { Fault } {
+    let data = std.sys.Fs.read_regular_bounded(std.path.join(r.place.git_dir, name), MAX_FETCHED) catch {
+        std.sys.IoError { kind: std.sys.IoKind.NotFound, .. } => return .None,
+        error => fail Fault.Io(error),
+    }
+    git.Oid.try_from_hex(data.view_of()[..std.num.min(data.len(), r.format.hex_len())])
 }
 
 pub fn Names.find(names: Names, full: str) -> Option<git.Oid> {
@@ -94,6 +104,7 @@ priv fn Repository.matching(r: Repository, digits: str) -> git.Oid needs { std.s
 }
 
 pub fn Repository.shortened(r: Repository, id: git.Oid, digits: u64) -> str needs { std.sys.Fs } fails { Fault } {
+    if digits == 0 { return id.to_hex() }
     for width in std.num.max(digits, 4)..r.format.hex_len() {
         let short = id.short_hex(width)
         let unique = try { r.matching(short)? == id } catch {
