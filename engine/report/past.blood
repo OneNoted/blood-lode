@@ -72,7 +72,7 @@ priv fn Past.advance(
     for i in 0..files.len() {
         let file = files[i]
         if file.to == NOTHING { continue }
-        let previous = if file.code == "T" { UNKNOWN } else { ancestor(file, living) }
+        let previous = if file.starts_over() { UNKNOWN } else { ancestor(file, living) }
         let node = past.nodes.len()
         let stripes = if at_cut { whole(bodies[file.to].lines, UNKNOWN) } else { traced(file, bodies, past.nodes[previous].stripes, node) }
         if stripes.len() > room { stripes = []; past.limited += 1 }
@@ -92,7 +92,7 @@ priv fn ancestor(file: FileChange, living: Map<str, Living>) -> u64 {
 priv fn traced(file: FileChange, bodies: Vec<Body>, known: Vec<Stripe>, node: u64) -> Vec<Stripe> {
     let new = bodies[file.to]
     if !(new.status is .Text) || new.redacted > 0 { return [] }
-    if file.from == NOTHING || file.code == "T" { return whole(new.lines, node) }
+    if file.starts_over() { return whole(new.lines, node) }
     let old = bodies[file.from]
     if !(old.status is .Text) || old.redacted > 0 { return whole(new.lines, UNKNOWN) }
     let source = if known.is_empty() { whole(old.lines, UNKNOWN) } else { known.clone() }

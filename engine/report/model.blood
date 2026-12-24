@@ -155,6 +155,10 @@ pub fn Edition.active(edition: Edition) -> Vec<u64> {
     if edition.focus is .Some(focus) { focus.members.clone() } else { [i for i in 0..edition.commits.len()] }
 }
 
+pub fn FileChange.starts_over(file: FileChange) -> bool { file.from == NOTHING || file.code == "T" }
+
+pub fn language_of(entry: tree.Entry) -> str { if entry.mode.is_file() { language(entry.path) } else { "Other" } }
+
 pub fn language(path: str) -> str {
     let name = std.text.ascii_lower_str(tree.file_name(path))
     let ending = std.text.rsplit_once(name, ".") ?? return if name == "makefile" { "Make" } else { "Other" }

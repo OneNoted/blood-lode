@@ -107,7 +107,7 @@ priv fn Builder.snapshot(mut builder: Builder, mut r: repo.Repository, root: git
     let files: Vec<File> = []
     for entry in tree.list(mut r, root, builder.request.path)? {
         let source = builder.pool.file(mut r, Option.Some(entry))?
-        files.push(File { path: builder.pool.label(entry.path), mode: entry.mode.octal(), source, lang: language(entry.path) })
+        files.push(File { path: builder.pool.label(entry.path), mode: entry.mode.octal(), source, lang: language_of(entry) })
     }
     builder.files += files.len()
     files

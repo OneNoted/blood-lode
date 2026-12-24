@@ -114,6 +114,58 @@ test "file histories end where a line was written" {
     }
 }
 
+test "bars run from old to new and never join two releases" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let releases = explore(mut r, "HEAD", Request { title: "Rain" })?.releases
+        assert [(bar.release, bar.first, bar.stop, bar.samples) for bar in activity(releases, 2)] == [(2, 0, 1, 1), (1, 0, 3, 3), (0, 0, 1, 1)]
+        assert [(bar.release, bar.first) for bar in activity(releases, 100)] == [(2, 0), (1, 2), (1, 1), (1, 0), (0, 0)]
+        assert activity(releases, 100)[1].added == 1 && activity(releases, 100)[2].removed == 1
+    }
+}
+
+test "a file without its text says why, and links are no source" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let files: Vec<kit.Item> = [
+            .Text { path: "a.md", text: "one\ntwo\n" }, .Text { path: "b.md", text: "one\ntwo\n" }, .Text { path: "big", text: std.text.repeat("x", 524_289) },
+            .Bytes { path: "latin.txt", data: [0xe9] }, .Bytes { path: "picture", data: [0, 1] }, .Link { path: "z.blood", to: "a.md" },
+            .Module { path: "zlib", commit: git.Oid.hash_object(.Sha1, .Blob, b"elsewhere") },
+        ]
+        let tip = box.save("Start", files, [])?
+        box.point("refs/heads/main", tip)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain" })?
+        let edition = found.releases[0]
+        assert [found.bodies[file.source].status for file in edition.files] == [.Text, .Text, .Large, .Binary, .Binary, .Text, .Module]
+        assert [(total.name.clone(), total.files, total.lines) for total in edition.languages] == [("Markdown", 2, 4), ("Other", 5, 1)]
+        assert found.omitted == 4 && edition.changes.unavailable == 4
+    }
+}
+
+test "a page for one release wins over the changelog, a link does not" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let log: kit.Item = .Text { path: "CHANGELOG.md", text: "## v1.0.0\n\nShort\n" }
+        let manifest = "Package { name: \"rain\", version: \"0.9.0\", deps: [Dep { name: \"xml\" }] }"
+        let first = box.save("Start", [log.clone(), .Text { path: "docs/releases/v1.0.0.md", text: std.text.repeat("- one\n", 2_100) }, .Text { path: "package.blood", text: manifest.clone() }], [])?
+        let _ = box.note("v1.0.0", first, .Commit, "First")?
+        let second = box.save("Link", [log, .Link { path: "docs/releases/v1.0.0.md", to: "../../CHANGELOG.md" }, .Text { path: "package.blood", text: manifest.replace("rain", "snow").replace("xml", "zip") }], [first])?
+        box.point("refs/heads/main", second)?
+        let r = repo.open("/r")?
+        let old = explore(mut r, "v1.0.0", Request { title: "Rain" })?.notes[0].clone()
+        assert old.origin is .Document && old.limited && old.blocks.len() == 2_048 && old.package.mismatch && old.package.change is .Initial
+        box.point("refs/tags/v1.0.0", second)?
+        let new = explore(mut r, "main", Request { title: "Rain" })?.notes[0].clone()
+        assert new.origin is .Changelog && new.blocks[1].text == "Short"
+        box.point("refs/tags/v0.8.0", first)?
+        let card = explore(mut r, "main", Request { title: "Rain" })?.notes[0].clone()
+        assert card.package.change is .Renamed && card.package.added == ["zip"] && card.package.removed == ["xml"]
+    }
+}
+
 test "a small window says what it leaves out" {
     provide { std.sys.MemFs } {
         let box = kit.create("/r", .Sha1)?

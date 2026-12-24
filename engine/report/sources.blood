@@ -68,7 +68,7 @@ pub fn Pool.changes(
 
 pub fn Pool.compared(mut pool: Pool, change: tree.Change, from: u64, to: u64) -> FileChange {
     let file = FileChange {
-        code: change.code(), path: pool.label(change.path()), lang: language(change.path()), from, to,
+        code: change.code(), path: pool.label(change.path()), lang: language_of(change.newest()), from, to,
         prior: if change.before() is .Some(entry) { .Some(pool.label(entry.path)) } else { .None },
         prior_mode: if change.before() is .Some(entry) { .Some(entry.mode.octal()) } else { .None },
         mode: if change.after() is .Some(entry) { .Some(entry.mode.octal()) } else { .None },

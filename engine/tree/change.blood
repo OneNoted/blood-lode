@@ -29,12 +29,14 @@ pub fn Change.origin(change: Change) -> Option<Entry> {
     }
 }
 
-pub fn Change.path(change: Change) -> str {
+pub fn Change.newest(change: Change) -> view Entry {
     match change {
-        .Deleted { before } => before.path.clone(),
-        .Added { after } | .Modified { after, .. } | .Retyped { after, .. } | .Renamed { after, .. } => after.path.clone(),
+        .Deleted { before } => before,
+        .Added { after } | .Modified { after, .. } | .Retyped { after, .. } | .Renamed { after, .. } => after,
     }
 }
+
+pub fn Change.path(change: Change) -> str { change.newest().path.clone() }
 
 pub fn Change.code(change: Change) -> str {
     match change {
