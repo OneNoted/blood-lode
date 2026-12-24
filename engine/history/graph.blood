@@ -1,5 +1,13 @@
 namespace history
 
+pub struct Commit {
+    pub id: git.Oid
+    pub tree: git.Oid
+    pub parents: Vec<git.Oid>
+    pub time: i64
+    pub subject: str
+}
+
 pub struct Graph {
     pub commits: Vec<Commit>
     priv places: Map<git.Oid, u64>
