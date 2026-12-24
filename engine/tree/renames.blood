@@ -9,8 +9,10 @@ priv struct Match { from: u64, to: u64, percent: u64, same_name: bool }
 priv struct Candidate { at: u64, profile: lines.Profile }
 
 pub const MAX_COMPARED: u64 = 1_000_000
-priv const MAX_COMPARED_BYTES: u64 = 4_194_304
+priv const MAX_COMPARED_FILE: u64 = 4_194_304
+priv const MAX_COMPARED_BYTES: u64 = 67_108_864
 priv const LEAST_ALIKE: u64 = 50
+priv const MAX_WORK: u64 = 400_000_000
 
 pub fn find_renames(mut r: repo.Repository, changes: Vec<Change>, renames: Renames, most: u64) -> Vec<Change> needs { std.sys.Fs } fails { repo.Fault } {
     if renames is .None { return changes.clone() }
@@ -19,8 +21,11 @@ pub fn find_renames(mut r: repo.Repository, changes: Vec<Change>, renames: Renam
     let gone = [at for at in 0..exact.len() if is_file_change(exact[at], false)]
     let fresh = [at for at in 0..exact.len() if is_file_change(exact[at], true)]
     if gone.is_empty() || fresh.is_empty() || gone.len() * fresh.len() > most { return exact }
-    let old = candidates(mut r, exact, gone)?
-    let new = candidates(mut r, exact, fresh)?
+    let room = MAX_COMPARED_BYTES
+    let .Some(old) = candidates(mut r, exact, gone, mut room)? else { return exact }
+    let .Some(new) = candidates(mut r, exact, fresh, mut room)? else { return exact }
+    let chunks = old.fold(0) { sum, candidate => sum + candidate.profile.len() }
+    if chunks * new.len() > MAX_WORK { return exact }
     joined_moves(exact, similar_moves(exact, old, new))
 }
 
@@ -32,7 +37,7 @@ priv fn is_file_change(change: Change, added: bool) -> bool {
     }
 }
 
-priv fn candidates(mut r: repo.Repository, changes: Vec<Change>, wanted: Vec<u64>) -> Vec<Candidate> needs { std.sys.Fs } fails { repo.Fault } {
+priv fn candidates(mut r: repo.Repository, changes: Vec<Change>, wanted: Vec<u64>, mut room: u64) -> Option<Vec<Candidate>> needs { std.sys.Fs } fails { repo.Fault } {
     let found: Vec<Candidate> = []
     for at in wanted {
         let id = match changes[at] {
@@ -41,9 +46,12 @@ priv fn candidates(mut r: repo.Repository, changes: Vec<Change>, wanted: Vec<u64
             _ => continue,
         }
         let data = r.contents(id, .Blob)?
-        if data.len() <= MAX_COMPARED_BYTES { found.push(Candidate { at, profile: lines.Profile.of(data) }) }
+        if data.len() > MAX_COMPARED_FILE { continue }
+        if data.len() > room { return .None }
+        room -= data.len()
+        found.push(Candidate { at, profile: lines.Profile.of(data) })
     }
-    found
+    .Some(found)
 }
 
 priv fn exact_moves(changes: Vec<Change>) -> Vec<Match> {

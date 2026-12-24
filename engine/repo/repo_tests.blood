@@ -146,7 +146,7 @@ test "names that mean two things are refused, and a new repository has no HEAD" 
         let box = kit.create("/r", .Sha1)?
         let r = open("/r")?
         assert r.names()?.all.is_empty()
-        assert said(try r.resolve("HEAD")) == "no branch, tag or commit is called HEAD"
+        assert said(try r.resolve("HEAD")) == "this repository has no commits yet"
         let one = box.save("One", [], [])?
         let two = box.save("Two", [], [one])?
         box.point("refs/heads/v1", one)?
@@ -211,5 +211,62 @@ test "the index keeps conflict stages and flags" {
         assert said(try r.staged()) == "a split or sparse index is not supported"
         std.sys.write_text("/r/.git/index", "DIRC")?
         assert said(try r.staged()).starts_with("the index is damaged")
+    }
+}
+
+priv fn mangled(mut t: std.Tape, text: str) -> Vec<u8> {
+    let data = std.bytes.of_str(text)
+    for _ in 0..1 + t.pick(4) {
+        let at = t.pick(data.len() + 1)
+        match t.pick(4) {
+            0 => if at < data.len() { data[at] = t.draw<u8>() },
+            1 => data.truncate(at),
+            2 => { let _ = try data.insert(at, t.draw<u8>()) },
+            _ => { let _ = try data.remove(at) },
+        }
+        if data.is_empty() { break }
+    }
+    data
+}
+
+test "objects with a sound hash and any content are read or refused" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let blob = box.blob("x")?
+        let who = "A U Thor <a@example.invalid> 1700000000 +0100"
+        let commit = "tree $blob\nparent $blob\nauthor $who\ncommitter $who\nencoding x\n more\n\nSubject\n"
+        let tag = "object $blob\ntype blob\ntag v1\ntagger $who\n\nWords\n"
+        let r = open("/r")?
+        verify.property(seed: 23, trials: 600) { mut t =>
+            let commit_id = box.put(.Commit, mangled(mut t, commit))?
+            let tag_id = box.put(.Tag, mangled(mut t, tag))?
+            let tree_id = box.put(.Tree, mangled(mut t, "100644 name\0aaaaaaaaaaaaaaaaaaaa40000 other\0bbbbbbbbbbbbbbbbbbbb"))?
+            let _ = said(try r.commit(commit_id))
+            let _ = said(try r.peel(tag_id))
+            let _ = said(try r.folder(tree_id))
+            true
+        }
+    }
+}
+
+test "references, configuration and index with any content are read or refused" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let id = box.save("Start", [], [])?
+        box.point("refs/heads/main", id)?
+        verify.property(seed: 29, trials: 400) { mut t =>
+            std.sys.Fs.write("/r/.git/packed-refs", mangled(mut t, "# pack-refs with: peeled\n$id refs/tags/v1\n^$id\n$id refs/heads/x\n"))?
+            std.sys.Fs.write("/r/.git/HEAD", mangled(mut t, "ref: refs/heads/main\n"))?
+            std.sys.Fs.write("/r/.git/config", mangled(mut t, "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tobjectFormat = sha1\n"))?
+            let whole = kit.index(.Sha1, [kit.Indexed { path: "a", id }, kit.Indexed { path: "b/c", id, extended: 0x2000 }], "TREE")
+            whole[t.pick(whole.len())] = t.draw<u8>()
+            std.sys.Fs.write("/r/.git/index", whole)?
+            if (try open("/r")).ok() is .Some(r) {
+                let _ = said(try r.names())
+                let _ = said(try r.staged())
+                let _ = said(try r.resolve("v1^{commit}"))
+            }
+            true
+        }
     }
 }

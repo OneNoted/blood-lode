@@ -3,6 +3,7 @@ namespace repo
 pub enum Fault {
     Io { error: std.sys.IoError }
     NotARepository { path: str }
+    NoCommits
     Unsupported { what: str }
     Damaged { what: str, why: str }
     Missing { id: git.Oid }
@@ -58,6 +59,7 @@ priv fn message(fault: Fault) -> str {
     match fault {
         .Io { error } => "${error.path}: ${error.kind}",
         .NotARepository { path } => "$path is not in a Git repository",
+        .NoCommits => "this repository has no commits yet",
         .Unsupported { what } => "$what is not supported",
         .Damaged { what, why } => "$what is damaged: $why",
         .Missing { id } => "object $id is not in this repository",

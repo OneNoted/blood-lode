@@ -26,6 +26,8 @@ priv fn without_returns(data: [u8]) -> Vec<u8> {
     out
 }
 
+pub fn Profile.len(profile: Profile) -> u64 { profile.weights.len() }
+
 pub fn Profile.weigh(mut profile: Profile, chunk: [u8], weight: u64) {
     let key = std.hash.xxh64(chunk, 0)
     profile.weights.insert(key, (profile.weights.get_cloned(key) ?? 0) + weight)

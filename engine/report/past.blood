@@ -101,27 +101,31 @@ priv fn traced(file: FileChange, bodies: Vec<Body>, known: Vec<Stripe>, node: u6
 
 pub fn whole(lines: u64, revision: u64) -> Vec<Stripe> { if lines == 0 { [] } else { [Stripe { revision, line: 0, count: lines }] } }
 
+@derive(Copy)
+priv struct Cursor { stripe: u64, start: u64 }
+
 pub fn carried(source: Vec<Stripe>, old_lines: u64, spans: Vec<lines.Span>, revision: u64) -> Vec<Stripe> {
     let result: Vec<Stripe> = []
+    let reading = Cursor { stripe: 0, start: 0 }
     let at: u64 = 0
     for span in spans {
-        push_part(mut result, source, at, span.a)
+        push_part(mut result, source, mut reading, at, span.a)
         push_stripe(mut result, Stripe { revision, line: span.b, count: span.add })
         at = span.a + span.drop
     }
-    push_part(mut result, source, at, old_lines)
+    push_part(mut result, source, mut reading, at, old_lines)
     result
 }
 
-priv fn push_part(mut result: Vec<Stripe>, source: Vec<Stripe>, from: u64, to: u64) {
-    let start: u64 = 0
-    for stripe in source {
-        let end = start + stripe.count
-        let a = std.num.max(start, from)
+priv fn push_part(mut result: Vec<Stripe>, source: Vec<Stripe>, mut reading: Cursor, from: u64, to: u64) {
+    while reading.stripe < source.len() && reading.start < to {
+        let stripe = source[reading.stripe]
+        let end = reading.start + stripe.count
+        let a = std.num.max(reading.start, from)
         let b = std.num.min(end, to)
-        if a < b { push_stripe(mut result, Stripe { revision: stripe.revision, line: stripe.line + a - start, count: b - a }) }
-        if end >= to { return }
-        start = end
+        if a < b { push_stripe(mut result, Stripe { revision: stripe.revision, line: stripe.line + a - reading.start, count: b - a }) }
+        if end > to { return }
+        reading = Cursor { stripe: reading.stripe + 1, start: end }
     }
 }
 

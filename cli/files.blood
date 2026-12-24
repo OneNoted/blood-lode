@@ -48,7 +48,7 @@ pub fn blame(mut r: repo.Repository, path: str, tip: str, renames: tree.Renames,
     for origin in history.blame(mut r, versions, text, first, last)? {
         let version = versions[origin.version]
         out.push_str("${version.commit.id}\t${origin.line + 1}\t$number\t${tree.quoted(version.change.path())}\t")
-        out.push_bytes(lines.without_end(text.line(number - 1)))
+        patch.push_visible(mut out, lines.without_end(text.line(number - 1)))
         out.push('\n')
         number += 1
     }

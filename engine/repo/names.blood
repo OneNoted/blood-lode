@@ -69,6 +69,7 @@ pub fn Repository.named(r: Repository, word: str) -> git.Oid needs { std.sys.Fs 
     if is_special(name) && r.special(name)? is .Some(id) { return id }
     if described(name) is .Some(digits) { return r.abbreviated(digits)? }
     if is_hex(name) { return r.abbreviated(name)? }
+    if name == "HEAD" { fail Fault.NoCommits }
     fail Fault.UnknownName(word.clone())
 }
 
