@@ -1,0 +1,5 @@
+Package {
+    name: "lode.wasm"
+    deps: [Dep { name: "lode", caps: [.Env, .Fs] }]
+    ffi: Ffi { symbols: ["lode_*"] }
+}

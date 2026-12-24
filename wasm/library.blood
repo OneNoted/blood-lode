@@ -1,0 +1,61 @@
+namespace lode.wasm
+
+@derive(std.Json)
+pub struct Wish {
+    pub rev: str = "HEAD"
+    pub json: bool = false
+    pub window: report.Request
+}
+
+pub struct Answer { pub good: bool, pub text: str }
+
+priv const ROOT: str = "/repository"
+
+pub fn answer(files: [u8], wish: [u8]) -> Answer needs { std.sys.Fs } {
+    try {
+        let wanted: Wish = std.json.decode_bytes(wish)?
+        unpack(files)?
+        let r = repo.open(ROOT)?
+        let found = report.explore(mut r, wanted.rev, wanted.window)?
+        Answer { good: true, text: if wanted.json { std.json.encode(found) } else { report.page(found) } }
+    } catch {
+        std.json.Bad { at, .. } => Answer { good: false, text: "the request makes no sense at byte $at" },
+        fault => Answer { good: false, text: "$fault" },
+    }
+}
+
+priv fn unpack(files: [u8]) needs { std.sys.Fs } fails { repo.Fault } {
+    let at: u64 = 0
+    while at < files.len() {
+        if files.len() - at < 8 { fail repo.Fault.Damaged { what: "the packed folder", why: "it breaks off" } }
+        let name = std.bytes.load_u32_le(files, at).to_u64()
+        let size = std.bytes.load_u32_le(files, at + 4).to_u64()
+        at += 8
+        if files.len() - at < name + size { fail repo.Fault.Damaged { what: "the packed folder", why: "it breaks off" } }
+        let path = std.text.from_utf8_lossy(files[at..at + name])
+        if !tree.is_path(path) { fail repo.Fault.BadPath(path) }
+        store("$ROOT/$path", files[at + name..at + name + size]) catch { error => fail repo.Fault.Io(error) }
+        at += name + size
+    }
+}
+
+priv fn store(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? ROOT)?
+    std.sys.Fs.write(path, data.to_vec())?
+}
+
+@export("lode_explore")
+pub fn lode_explore(files: [u8], wish: [u8]) -> u64 {
+    provide { std.sys.MemFs } { std.hot.box_new(answer(files, wish)) }
+}
+
+@export("lode_size")
+pub fn lode_size(handle: u64) -> u32 { std.hot.try_with_box(handle, { (answer: Answer) -> u32 => answer.text.len().to_u32() }) ?? 0 }
+
+@export("lode_take")
+pub fn lode_take(handle: u64, mut out: [u8]) -> u32 {
+    let taken: Option<Answer> = std.hot.try_box_into_inner(handle)
+    let .Some(answer) = taken else { return 0 }
+    let _ = out.copy_bytes(answer.text)
+    if answer.good { 1 } else { 0 }
+}
