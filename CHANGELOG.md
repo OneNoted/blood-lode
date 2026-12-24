@@ -23,6 +23,9 @@ Changed:
 - Pages show every line. The filter for mail addresses and home folders is now `--redact`, because it also hid harmless lines.
 - Renames, searches and subjects agree with Git on links, binary files, line ends and leading spaces.
 - `follow` goes on when a file becomes a link.
+- A page is called after the folder of the repository unless you give `--title`.
+- A repository without an index counts as one with an empty index, as in Git. `index` and `staged` used to refuse it.
+- The exit status is 1 for something that could not be read or found. It used to be 2, which now means a wrong command.
 
 Gone:
 
