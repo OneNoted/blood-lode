@@ -25,13 +25,13 @@ priv const MAX_REMEMBERED: u64 = 400_000
 
 pub fn open(path: str) -> Repository needs { std.sys.Fs } fails { Fault } {
     let place = located(path) catch {
-        std.sys.IoError { path: at, kind } => fail Fault.Io(std.sys.IoError { path: at, kind }),
+        std.sys.IoError { path: at, kind } => fail unreadable(at, kind),
         git.Error.NotARepo => fail Fault.NotARepository(path.clone()),
         error => fail Fault.Damaged { what: "the repository at $path", why: explain(error) },
     }
     if exists(std.path.join(place.common_dir, "reftable"))? { fail Fault.Unsupported("a repository that keeps its references in a reftable") }
     let store = git.object.Store.open(place) catch {
-        std.sys.IoError { path: at, kind } => fail Fault.Io(std.sys.IoError { path: at, kind }),
+        std.sys.IoError { path: at, kind } => fail unreadable(at, kind),
         git.Error.UnsupportedFormat => fail Fault.Unsupported("the format of this repository"),
         error => fail Fault.Damaged { what: "the object store", why: explain(error) },
     }
@@ -51,7 +51,7 @@ priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { Fault } {
 
 pub fn Repository.object(mut r: Repository, id: git.Oid) -> git.object.Object needs { std.sys.Fs } fails { Fault } {
     let object = r.store.read(id) catch {
-        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        std.sys.IoError { path, kind } => fail unreadable(path, kind),
         git.Error.ObjectNotFound => fail Fault.Missing(id),
         error => fail Fault.Damaged { what: "object $id", why: explain(error) },
     }

@@ -15,7 +15,7 @@ priv const ASSUME_VALID: u16 = 0x8000
 pub fn Repository.staged(r: Repository) -> Staging needs { std.sys.Fs } fails { Fault } {
     let options = git.index.Options { object: r.format, ..git.index.Options.all_with_oids() }
     let index = git.index.read_with(r.place.git_dir, options) catch {
-        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        std.sys.IoError { path, kind } => fail unreadable(path, kind),
         git.index.Error.UnsupportedExtension { .. } => fail Fault.Unsupported("a split or sparse index"),
         git.index.Error.UnsupportedVersion { version } => fail Fault.Unsupported("index version $version"),
         error => fail Fault.Damaged { what: "the index", why: std.text.show(error) },

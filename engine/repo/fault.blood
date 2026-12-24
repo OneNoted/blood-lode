@@ -51,6 +51,8 @@ pub fn Limit.advice(limit: Limit) -> str {
     }
 }
 
+priv fn unreadable(path: str, kind: std.sys.IoKind) -> Fault { .Io(std.sys.IoError { path: path.clone(), kind }) }
+
 impl std.Show for Fault {
     fn show(fault: Self, mut out: str) { out.push(message(fault)) }
 }

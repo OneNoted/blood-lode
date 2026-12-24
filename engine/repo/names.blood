@@ -8,7 +8,7 @@ priv const MAX_LINKS: u64 = 32
 
 pub fn Repository.names(r: Repository) -> Names needs { std.sys.Fs } fails { Fault } {
     let found = git.refs.list_refs(r.place, "") catch {
-        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        std.sys.IoError { path, kind } => fail unreadable(path, kind),
         error => fail Fault.Damaged { what: "the list of references", why: explain(error) },
     }
     let targets: std.BTreeMap<str, git.refs.RefTarget> = std.BTreeMap.new()
@@ -38,7 +38,7 @@ priv fn followed(targets: std.BTreeMap<str, git.refs.RefTarget>, start: git.refs
 priv fn Repository.special(r: Repository, name: str) -> Option<git.Oid> needs { std.sys.Fs } fails { Fault } {
     try { .Some(git.refs.resolve_ref_fmt(r.place, r.format, name)?) } catch {
         git.Error.RefNotFound => .None,
-        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        std.sys.IoError { path, kind } => fail unreadable(path, kind),
         error => fail Fault.Damaged { what: name.clone(), why: explain(error) },
     }
 }
@@ -75,7 +75,7 @@ pub fn Repository.named(r: Repository, word: str) -> git.Oid needs { std.sys.Fs 
 
 priv fn Repository.abbreviated(r: Repository, digits: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
     r.store.resolve_prefix(digits) catch {
-        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        std.sys.IoError { path, kind } => fail unreadable(path, kind),
         git.Error.AmbiguousPrefix => fail Fault.AmbiguousPrefix(digits.clone()),
         _ => fail Fault.UnknownName(digits.clone()),
     }
@@ -86,7 +86,7 @@ pub fn Repository.shortened(r: Repository, id: git.Oid, digits: u64) -> str need
         let short = id.short_hex(width)
         let unique = try { r.store.resolve_prefix(short)? == id } catch {
             git.Error.AmbiguousPrefix => false,
-            std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+            std.sys.IoError { path, kind } => fail unreadable(path, kind),
             error => fail Fault.Damaged { what: "the object store", why: explain(error) },
         }
         if unique { return short }
