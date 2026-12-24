@@ -1,7 +1,7 @@
 namespace lode
 
 @derive(cli.Command)
-@cli.Command(name: "lode", version: "lode 0.16.0", about: "Read the history of a Git repository, without Git")
+@cli.Command(name: "lode", version: "lode 0.17.0", about: "Read the history of a Git repository, without Git")
 pub struct Line {
     @cli.Command(short: "C", long: "repo", value_name: "PATH", default: ".", help: "Repository to read, or any folder inside it")
     repo: str,

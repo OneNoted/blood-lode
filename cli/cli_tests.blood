@@ -121,6 +121,6 @@ test "mistakes are named and set the status" {
         assert status("blame README -L 3,1") == 2 && status("grep x -c -l") == 2 && status("log -n many") == 2 && status("") == 2
         assert start(["-C", "/nowhere", "log"]) == 1 && status("--version") == 0
         assert shown("--help")?.contains("Write the history as one HTML page to read offline")
-        assert shown("--version")? == "lode 0.16.0\n" && std.sys.Stdio.Capture.stdout_text()? == "lode 0.16.0\n"
+        assert shown("--version")? == "lode 0.17.0\n" && std.sys.Stdio.Capture.stdout_text()? == "lode 0.17.0\n"
     }
 }
