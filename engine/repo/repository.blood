@@ -4,6 +4,7 @@ pub struct Repository {
     pub place: git.Repo
     pub format: git.ObjectFormat
     priv store: git.object.Store
+    pub held: Held
     priv folders: Map<git.Oid, Vec<tree.Entry>>
     priv remembered: u64
 }
@@ -35,7 +36,7 @@ pub fn open(path: str) -> Repository needs { std.sys.Fs } fails { Fault } {
         git.Error.UnsupportedFormat => fail Fault.Unsupported("the format of this repository"),
         error => fail Fault.Damaged { what: "the object store", why: explain(error) },
     }
-    Repository { format: store.format, place, store, folders: Map.new(), remembered: 0 }
+    Repository { format: store.format, place, held: Held.new(store.format), store, folders: Map.new(), remembered: 0 }
 }
 
 priv fn located(path: str) -> git.Repo needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
@@ -49,8 +50,12 @@ priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { Fault } {
     std.sys.Fs.exists(path) catch { error => fail Fault.Io(error) }
 }
 
+pub fn Repository.hold_pack(mut r: Repository, index: [u8], pack: [u8]) fails { Fault } {
+    r.held.add_pack(index, pack) catch { error => fail Fault.Damaged { what: "a pack", why: explain(error) } }
+}
+
 pub fn Repository.object(mut r: Repository, id: git.Oid) -> git.object.Object needs { std.sys.Fs } fails { Fault } {
-    let object = r.store.read(id) catch {
+    let object = try { r.held.read(id)? ?? r.store.read(id)? } catch {
         std.sys.IoError { path, kind } => fail unreadable(path, kind),
         git.Error.ObjectNotFound => fail Fault.Missing(id),
         error => fail Fault.Damaged { what: "object $id", why: explain(error) },

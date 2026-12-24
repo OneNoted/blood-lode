@@ -10,12 +10,14 @@ pub struct Wish {
 pub struct Answer { pub good: bool, pub text: str }
 
 priv const ROOT: str = "/repository"
+priv const GIT: str = ".git/"
+priv const PACKS: str = ".git/objects/pack/"
+priv const PACKED_REFS: str = ".git/packed-refs"
 
 pub fn answer(files: [u8], wish: [u8]) -> Answer needs { std.sys.Fs } {
     try {
         let wanted: Wish = std.json.decode_bytes(wish)?
-        unpack(files)?
-        let r = repo.open(ROOT)?
+        let r = opened(files)?
         let found = report.explore(mut r, wanted.rev, wanted.window)?
         Answer { good: true, text: if wanted.json { std.json.encode(found) } else { report.page(found) } }
     } catch {
@@ -24,7 +26,15 @@ pub fn answer(files: [u8], wish: [u8]) -> Answer needs { std.sys.Fs } {
     }
 }
 
-priv fn unpack(files: [u8]) needs { std.sys.Fs } fails { repo.Fault } {
+@derive(Copy)
+priv struct Place { start: u64, end: u64 }
+
+pub fn opened(files: [u8]) -> repo.Repository needs { std.sys.Fs } fails { repo.Fault } {
+    let packs: Map<str, Place> = Map.new()
+    let loose: Vec<(git.Oid, Place)> = []
+    let names: Map<str, git.Oid> = Map.new()
+    let packed = ""
+    let has_head = false
     let at: u64 = 0
     while at < files.len() {
         if files.len() - at < 8 { fail repo.Fault.Damaged { what: "the packed folder", why: "it breaks off" } }
@@ -34,9 +44,55 @@ priv fn unpack(files: [u8]) needs { std.sys.Fs } fails { repo.Fault } {
         if files.len() - at < name + size { fail repo.Fault.Damaged { what: "the packed folder", why: "it breaks off" } }
         let path = std.text.from_utf8_lossy(files[at..at + name])
         if !tree.is_path(path) { fail repo.Fault.BadPath(path) }
-        store("$ROOT/$path", files[at + name..at + name + size]) catch { error => fail repo.Fault.Io(error) }
-        at += name + size
+        if path == ".git/HEAD" { has_head = true }
+        let place = Place { start: at + name, end: at + name + size }
+        at = place.end
+        let data = files[place.start..place.end]
+        if path.starts_with(PACKS) { packs.insert(path, place) }
+        else if loose_id(path) is .Some(id) { loose.push((id, place)) }
+        else if path == PACKED_REFS { packed = std.text.from_utf8_lossy(data) }
+        else if reference(path, data) is .Some(target) { names.insert(path[GIT.len()..].clone(), target) }
+        else { store("$ROOT/$path", data) catch { error => fail repo.Fault.Io(error) } }
     }
+    if has_head {
+        std.sys.Fs.make_dir_all("$ROOT/.git/objects") catch { error => fail repo.Fault.Io(error) }
+        store("$ROOT/$PACKED_REFS", std.bytes.of_str(with_names(packed, names))) catch { error => fail repo.Fault.Io(error) }
+    }
+    let r = repo.open(ROOT)?
+    for (path, index) in packs.entries() {
+        let stem = path.strip_suffix(".idx") ?? continue
+        if packs.get_cloned("$stem.pack") is .Some(pack) { r.hold_pack(files[index.start..index.end], files[pack.start..pack.end])? }
+    }
+    for (id, place) in loose { r.held.add_loose(id, files[place.start..place.end]) }
+    r
+}
+
+priv fn reference(path: str, data: [u8]) -> Option<git.Oid> {
+    if !path.starts_with(".git/refs/") || !git.refs.is_safe_ref_name(path[GIT.len()..]) { return .None }
+    git.Oid.try_from_hex(std.text.from_utf8_lossy(data).trim())
+}
+
+priv fn second_word(line: str) -> str {
+    let parts = line.split_once(" ") ?? return ""
+    parts.after
+}
+
+pub fn with_names(packed: str, names: Map<str, git.Oid>) -> str {
+    let out = ""
+    let is_replaced = false
+    for line in packed.lines() {
+        if !line.starts_with("^") { is_replaced = names.contains(second_word(line)) }
+        if !is_replaced { out.push("$line\n") }
+    }
+    for (name, id) in names.entries() { out.push("$id $name\n") }
+    out
+}
+
+priv fn loose_id(path: str) -> Option<git.Oid> {
+    let name = path.strip_prefix(".git/objects/") ?? return .None
+    let parts = name.split_once("/") ?? return .None
+    if parts.before.len() != 2 { return .None }
+    git.Oid.try_from_hex("${parts.before}${parts.after}")
 }
 
 priv fn store(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {

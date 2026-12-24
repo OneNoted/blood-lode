@@ -74,17 +74,29 @@ pub fn Repository.named(r: Repository, word: str) -> git.Oid needs { std.sys.Fs 
 }
 
 priv fn Repository.abbreviated(r: Repository, digits: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
-    r.store.resolve_prefix(digits) catch {
+    r.matching(digits) catch {
         std.sys.IoError { path, kind } => fail unreadable(path, kind),
         git.Error.AmbiguousPrefix => fail Fault.AmbiguousPrefix(digits.clone()),
         _ => fail Fault.UnknownName(digits.clone()),
     }
 }
 
+priv fn Repository.matching(r: Repository, digits: str) -> git.Oid needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let held = r.held.starting_with(digits)
+    let stored: Option<git.Oid> = try { .Some(r.store.resolve_prefix(digits)?) } catch {
+        git.Error.ObjectNotFound => .None,
+        _ => ?,
+    }
+    if stored is .Some(id) && !held.contains(id) { held.push(id) }
+    if held.is_empty() { fail git.Error.ObjectNotFound }
+    if held.len() > 1 { fail git.Error.AmbiguousPrefix }
+    held[0]
+}
+
 pub fn Repository.shortened(r: Repository, id: git.Oid, digits: u64) -> str needs { std.sys.Fs } fails { Fault } {
     for width in std.num.max(digits, 4)..r.format.hex_len() {
         let short = id.short_hex(width)
-        let unique = try { r.store.resolve_prefix(short)? == id } catch {
+        let unique = try { r.matching(short)? == id } catch {
             git.Error.AmbiguousPrefix => false,
             std.sys.IoError { path, kind } => fail unreadable(path, kind),
             error => fail Fault.Damaged { what: "the object store", why: explain(error) },

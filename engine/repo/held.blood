@@ -1,0 +1,31 @@
+namespace repo
+
+pub struct Held {
+    priv packs: git.pack.Set
+    priv loose: Map<git.Oid, Vec<u8>>
+}
+
+priv const LARGEST_OBJECT: u64 = 67_108_864
+
+pub fn Held.new(format: git.ObjectFormat) -> Held { Held { packs: git.pack.Set.empty(format), loose: Map.new() } }
+
+pub fn Held.add_pack(mut held: Held, index: [u8], pack: [u8]) fails { git.Error } { held.packs.add_memory(index, pack)? }
+
+pub fn Held.add_loose(mut held: Held, id: git.Oid, compressed: [u8]) { held.loose.insert(id, compressed.to_vec()) }
+
+pub fn Held.read(mut held: Held, id: git.Oid) -> Option<git.object.Object> needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    if held.packs.locate(id) is .Some(_) {
+        let found = held.packs.read(id)?
+        return .Some(git.object.Object { kind: found.kind, data: found.data })
+    }
+    let .Some(compressed) = held.loose.get_view(id) else { return .None }
+    .Some(git.object.parse_loose(compressed.view_of(), LARGEST_OBJECT)?)
+}
+
+pub fn Held.starting_with(held: Held, digits: str) -> Vec<git.Oid> {
+    let found: Vec<git.Oid> = []
+    held.packs.find_prefix(digits, 2, mut found)
+    let wanted = std.text.ascii_lower_str(digits)
+    for id in held.loose.keys_view() { if id.to_hex().starts_with(wanted) && !found.contains(id) { found.push(id) } }
+    found
+}

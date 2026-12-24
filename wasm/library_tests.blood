@@ -1,0 +1,59 @@
+namespace lode.wasm
+
+priv struct Packed { bytes: Vec<u8> = [] }
+
+priv fn Packed.push(mut packed: Packed, path: str, data: [u8]) {
+    packed.bytes.push_u32_le(path.len().to_u32())
+    packed.bytes.push_u32_le(data.len().to_u32())
+    packed.bytes.push_str(path)
+    packed.bytes.push_bytes(data)
+}
+
+priv fn Packed.push_folder(mut packed: Packed, folder: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list("$folder/$name")? {
+        let path = "$name/${entry.name}"
+        if entry.kind is .Dir { packed.push_folder(folder, path)? } else { packed.push(path, std.sys.Fs.read("$folder/$path")?) }
+    }
+}
+
+priv fn saved(format: git.ObjectFormat) -> (Vec<u8>, git.Oid) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let box = kit.create("/box", format)?
+    let first = box.save("Start", [.Text { path: "a.txt", text: "one\n" }], [])?
+    let second = box.save("Go on", [.Text { path: "a.txt", text: "one\ntwo\n" }], [first])?
+    box.point("refs/heads/main", second)?
+    box.point("refs/tags/v1", first)?
+    box.write("packed-refs", "# pack-refs with: peeled fully-peeled sorted\n$second refs/tags/v1\n^$second\n$first refs/tags/v0\n")?
+    let packed = Packed {}
+    packed.push_folder("/box", ".git")?
+    (packed.bytes, first)
+}
+
+test "a folder is read without unpacking its objects" {
+    for format in [git.ObjectFormat.Sha1, git.ObjectFormat.Sha256] {
+        provide { std.sys.MemFs } {
+            let (files, first) = saved(format)?
+            let r = opened(files)?
+            assert r.object(first)?.kind == .Commit && r.resolve(first.short_hex(9))? == first
+            assert r.names()?.find("refs/tags/v1") == .Some(first) && r.names()?.all.len() == 4
+            assert !std.sys.Fs.exists("/repository/.git/objects/${first.to_hex()[..2]}")?
+            let told = answer(files, "{\"rev\":\"v1\",\"json\":true,\"window\":{\"title\":\"Box\"}}")
+            assert told.good && told.text.contains("\"total_commits\":1")
+        }
+    }
+}
+
+test "a broken folder is named" {
+    provide { std.sys.MemFs } {
+        assert answer([], "{\"window\":{\"title\":\"x\"}}").text.contains("is not in a Git repository")
+        assert answer([1, 2, 3], "{\"window\":{\"title\":\"x\"}}").text.contains("it breaks off")
+        assert !answer([], "no").good
+    }
+}
+
+test "loose references replace packed ones" {
+    let id = git.Oid.hash_object(.Sha1, .Blob, b"x")
+    let names: Map<str, git.Oid> = Map.new()
+    names.insert("refs/heads/main", id)
+    let old = git.Oid.hash_object(.Sha1, .Blob, b"y")
+    assert with_names("# sorted\n$old refs/heads/main\n^$old\n$old refs/heads/side\n", names) == "# sorted\n$old refs/heads/side\n$id refs/heads/main\n"
+}
