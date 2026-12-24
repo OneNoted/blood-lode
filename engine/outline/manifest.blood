@@ -1,0 +1,60 @@
+namespace outline
+
+@derive(Eq)
+pub struct Manifest {
+    pub name: str
+    pub version: str
+    pub dependencies: Vec<str>
+}
+
+pub fn manifest(source: Source) -> Option<Manifest> {
+    if source.word(0) != "Package" || source.word(1) != "{" { return .None }
+    let stop = source.after(1) catch { Unreadable { .. } => return .None }
+    let .Some(fields) = source.fields(2, stop - 1) else { return .None }
+    let .Some(name) = source.label(fields, "name") else { return .None }
+    let dependencies = if fields.get_cloned("deps") is .Some(at) { source.dependencies(at) } else { [] }
+    .Some(Manifest { name, version: source.label(fields, "version") ?? "", dependencies })
+}
+
+priv fn Source.fields(source: Source, from: u64, stop: u64) -> Option<Map<str, u64>> {
+    let fields: Map<str, u64> = Map.new()
+    let at = from
+    while at < stop {
+        if source.word(at + 1) == ":" {
+            let name: str = source.word(at).to_owned()
+            if fields.contains(name) { return .None }
+            fields.insert(name, at + 2)
+            at += 2
+        } else {
+            at = source.after(at) catch { Unreadable { .. } => return .None }
+        }
+    }
+    .Some(fields)
+}
+
+priv fn Source.label(source: Source, fields: Map<str, u64>, name: str) -> Option<str> {
+    let .Some(at) = fields.get_cloned(name) else { return .None }
+    let quoted: str = source.word(at).to_owned()
+    if quoted.len() < 3 || !quoted.starts_with("\"") || quoted.starts_with("\"\"\"") { return .None }
+    let label = quoted[1..quoted.len() - 1].clone()
+    if is_label(label) { .Some(label) } else { .None }
+}
+
+pub fn is_label(text: str) -> bool {
+    let bytes: [u8] = text
+    text.len() <= 128 && std.slice.all(bytes, { byte => lines.is_word(byte) || byte == '.' || byte == '-' || byte == '+' })
+}
+
+priv fn Source.dependencies(source: Source, from: u64) -> Vec<str> {
+    let names: Set<str> = Set.new()
+    let at = from + 1
+    while at < source.len() && source.word(at) != "]" {
+        let named = source.word(at) == "Dep" && source.word(at + 1) == "{"
+        let next = source.after(if named { at + 1 } else { at }) catch { Unreadable { .. } => break }
+        if named && source.fields(at + 2, next - 1) is .Some(fields) && source.label(fields, "name") is .Some(name) { names.insert(name) }
+        at = next
+    }
+    let sorted = names.items()
+    sorted.sort()
+    sorted
+}

@@ -1,0 +1,52 @@
+namespace search
+
+pub struct Term { priv bytes: Vec<u8>, priv matching: Matching }
+
+@derive(Copy)
+pub struct Matching { pub ignore_case: bool = false, pub whole_word: bool = false }
+
+pub struct Hit { pub number: u64, pub line: Vec<u8> }
+
+priv const MAX_TERM: u64 = 8192
+
+pub fn Term.new(text: str, matching: Matching) -> Term fails { repo.Fault } {
+    if text.is_empty() || text.len() > MAX_TERM || text.contains("\n") || text.contains("\r") { fail repo.Fault.BadTerm }
+    Term { bytes: std.bytes.of_str(if matching.ignore_case { std.text.ascii_lower_str(text) } else { text.clone() }), matching }
+}
+
+pub fn Term.count(term: Term, data: [u8]) -> u64 {
+    if !term.matching.ignore_case { return term.count_in(data) }
+    let lower: Vec<u8> = [std.text.ascii_lower(byte) for byte in data]
+    term.count_in(lower)
+}
+
+priv fn Term.count_in(term: Term, data: [u8]) -> u64 {
+    let count: u64 = 0
+    let at: u64 = 0
+    while at + term.bytes.len() <= data.len() {
+        let found = std.bytes.find(data, at, data.len(), term.bytes)
+        let end = found + term.bytes.len()
+        if end > data.len() { break }
+        let stands_alone = (found == 0 || !is_joined(data[found - 1])) && (end == data.len() || !is_joined(data[end]))
+        if !term.matching.whole_word || stands_alone {
+            count += 1
+            at = end
+        } else {
+            at = found + 1
+        }
+    }
+    count
+}
+
+priv fn is_joined(byte: u8) -> bool { lines.is_word(byte) || byte >= 128 }
+
+pub fn Term.hits(term: Term, data: [u8]) -> Vec<Hit> {
+    let hits: Vec<Hit> = []
+    if term.count(data) == 0 { return hits }
+    let text = lines.Text.of(data.to_vec())
+    for i in 0..text.len() {
+        let line = lines.without_end(text.line(i))
+        if term.count(line) > 0 { hits.push(Hit { number: i + 1, line: line.to_vec() }) }
+    }
+    hits
+}

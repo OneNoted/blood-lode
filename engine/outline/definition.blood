@@ -1,0 +1,197 @@
+namespace outline
+
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Kind { Fn, Const, Static, Type, Struct, Enum, Trait, Impl, Service, Layer, Bundle, Test }
+
+@derive(std.Json)
+pub struct Definition {
+    pub name: str
+    pub kind: Kind
+    pub hidden: bool
+    pub line: u64
+    pub last: u64
+    pub signature: str
+}
+
+@derive(Copy)
+pub struct Form { interface: u64, body: u64 }
+
+pub struct Outline { pub items: Vec<Definition>, pub forms: Vec<Form> }
+
+priv const MAX_NAME: u64 = 512
+
+pub fn Kind.word(kind: Kind) -> str { std.text.ascii_lower_str(kind.name()) }
+
+priv fn kind_of(word: str) -> Option<Kind> {
+    for kind in Kind.values() { if kind.word() == word { return .Some(kind) } }
+    .None
+}
+
+priv fn is_modifier(word: str) -> bool {
+    match word {
+        "pub" | "priv" | "linear" | "extern" | "copy" => true,
+        _ => false,
+    }
+}
+
+pub fn outline(source: Source) -> Outline fails { Unreadable } {
+    let found = Outline { items: [], forms: [] }
+    let space = ""
+    let at: u64 = 0
+    while at < source.len() {
+        if source.word(at) == "namespace" {
+            at += 1
+            space = source.dotted(mut at)?
+            continue
+        }
+        let first = at
+        let hidden = source.modifiers(mut at)?
+        let .Some(kind) = kind_of(source.word(at)) else {
+            at = source.after(at)?
+            continue
+        }
+        at += 1
+        let name = source.title(kind, space, mut at)?
+        let (body, stop) = source.extent(at)?
+        found.items.push(Definition {
+            name, kind, hidden,
+            line: source.tokens[first].line,
+            last: source.last_line(stop - 1),
+            signature: source.joined(first, body),
+        })
+        let interface = if kind is .Struct | .Enum | .Service | .Trait { stop } else { body }
+        found.forms.push(Form { interface: source.digest(first, interface), body: source.digest(interface, stop) })
+        at = stop
+    }
+    found
+}
+
+priv fn Source.modifiers(source: Source, mut at: u64) -> bool fails { Unreadable } {
+    let hidden = false
+    while at < source.len() {
+        let word = source.word(at)
+        if word == "@" {
+            at += 1
+            let _ = source.dotted(mut at)?
+            if source.word(at) == "(" { at = source.after(at)? }
+        } else if is_modifier(word) {
+            if word == "priv" { hidden = true }
+            at += 1
+        } else { break }
+    }
+    hidden
+}
+
+priv fn Source.title(source: Source, kind: Kind, space: str, mut at: u64) -> str fails { Unreadable } {
+    if kind is .Test && at < source.len() && source.tokens[at].shape is .Quote {
+        let quoted: str = source.word(at).to_owned()
+        at += 1
+        return single_line(quoted[1..quoted.len() - 1])
+    }
+    if kind is .Impl {
+        if source.word(at) == "<" { at = source.past_generics(at) }
+        let from = at
+        while at < source.len() && source.word(at) != "{" { at += 1 }
+        return source.joined(from, at)
+    }
+    let name = source.dotted(mut at)?
+    if space.is_empty() || name.starts_with("$space.") { name } else { "$space.$name" }
+}
+
+priv fn Source.past_generics(source: Source, from: u64) -> u64 {
+    let depth: u64 = 0
+    for at in from..source.len() {
+        let word = source.word(at)
+        if word == "<" { depth += 1 }
+        if word == ">" && depth > 0 { depth -= 1 }
+        if depth == 0 { return at + 1 }
+    }
+    source.len()
+}
+
+priv fn Source.dotted(source: Source, mut at: u64) -> str fails { Unreadable } {
+    let from = at
+    while at < source.len() && source.tokens[at].shape is .Word {
+        at += 1
+        if source.word(at) != "." { break }
+        at += 1
+    }
+    if at == from { fail Unreadable { line: source.last_line(from - 1), why: "a name is missing" } }
+    let name = source.joined(from, at)
+    if name.len() > MAX_NAME { fail Unreadable { line: source.last_line(from), why: "a name is too long" } }
+    name
+}
+
+priv fn Source.extent(source: Source, from: u64) -> (u64, u64) fails { Unreadable } {
+    let at = from
+    let value: Option<u64> = .None
+    while at < source.len() && source.word(at) != ";" && !source.starts_item(at) {
+        let word = source.word(at)
+        if word == "{" && value is .None && !opens_row(source.word(at - 1)) { return (at, source.after(at)?) }
+        if word == "=" && value is .None { value = .Some(at) }
+        at = source.after(at)?
+    }
+    (value ?? at, at)
+}
+
+priv fn opens_row(word: str) -> bool {
+    match word {
+        "needs" | "fails" | "from" | "ensures" => true,
+        _ => false,
+    }
+}
+
+priv fn Source.starts_item(source: Source, at: u64) -> bool {
+    if source.tokens[at].line <= source.last_line(at - 1) || source.word(at - 1) == "=" { return false }
+    let word = source.word(at)
+    word == "@" || word == "namespace" || is_modifier(word) || kind_of(word) is .Some(_)
+}
+
+priv fn closing(word: str) -> Option<str> {
+    match word {
+        "{" => .Some("}"),
+        "(" => .Some(")"),
+        "[" => .Some("]"),
+        _ => .None,
+    }
+}
+
+pub fn Source.after(source: Source, from: u64) -> u64 fails { Unreadable } {
+    let open: Vec<str> = []
+    for at in from..source.len() {
+        let word = source.word(at)
+        if closing(word) is .Some(close) { open.push(close) } else if word == "}" || word == ")" || word == "]" {
+            if open.is_empty() || open[open.len() - 1] != word { fail Unreadable { line: source.tokens[at].line, why: "$word closes nothing" } }
+            open.truncate(open.len() - 1)
+        }
+        if open.is_empty() { return at + 1 }
+    }
+    fail Unreadable { line: source.last_line(from), why: "a bracket is never closed" }
+}
+
+priv fn Source.joined(source: Source, from: u64, to: u64) -> str {
+    let out = ""
+    for at in from..to {
+        if at > from && source.tokens[at].from > source.tokens[at - 1].to { out.push(" ") }
+        if out.len() > MAX_NAME { out.push("…"); break }
+        out.push(source.word(at))
+    }
+    single_line(out)
+}
+
+priv fn Source.digest(source: Source, from: u64, to: u64) -> u64 {
+    let bytes: Vec<u8> = []
+    for at in from..to {
+        bytes.push_str(source.word(at))
+        bytes.push(0)
+    }
+    std.hash.xxh64(bytes, 0)
+}
+
+pub fn single_line(text: str) -> str {
+    let bytes: [u8] = text
+    if std.slice.all(bytes, { byte => byte >= ' ' && byte != 127 }) { return "$text" }
+    let plain: Vec<u8> = [if byte < ' ' || byte == 127 { ' ' } else { byte } for byte in bytes]
+    std.text.from_utf8_lossy(plain)
+}

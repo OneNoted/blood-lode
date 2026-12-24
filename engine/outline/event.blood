@@ -1,0 +1,82 @@
+namespace outline
+
+pub struct Symbol {
+    pub file: u64
+    pub path: str
+    pub item: Definition
+    priv interface: u64
+    priv body: u64
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Place { pub file: u64, pub line: u64 }
+
+@derive(std.Json)
+pub struct Event {
+    pub code: str
+    pub kind: Kind
+    pub name: str
+    pub before: Option<Place>
+    pub after: Option<Place>
+}
+
+pub fn symbols(outline: Outline, file: u64, path: str) -> Vec<Symbol> {
+    [Symbol {
+        file, path: path.clone(), item: outline.items[i].clone(),
+        interface: outline.forms[i].interface, body: outline.forms[i].body,
+    } for i in 0..outline.items.len()]
+}
+
+priv fn Symbol.place(symbol: Symbol) -> Place { Place { file: symbol.file, line: symbol.item.line } }
+
+priv fn Symbol.key(symbol: Symbol, with_path: bool) -> str {
+    let name = "${symbol.item.kind.word()} ${symbol.item.name}"
+    if with_path { "${symbol.path}\n$name" } else { name }
+}
+
+priv fn code(old: Symbol, new: Symbol) -> str {
+    let moved = if old.path == new.path { "" } else { "R" }
+    if old.interface != new.interface { "${moved}S" } else if old.body != new.body { "${moved}M" } else { moved }
+}
+
+pub fn events(old: Vec<Symbol>, new: Vec<Symbol>) -> Vec<Event> {
+    let partner: Vec<Option<u64>> = Vec.filled(old.len(), .None)
+    let taken = Vec.filled(new.len(), false)
+    for with_path in [true, false] {
+        let sources = unique(old, with_path, { i => partner[i] is .None })
+        let targets = unique(new, with_path, { i => !taken[i] })
+        sources.for_each { key, from =>
+            if from is .Some(i) && targets.get_cloned(key) is .Some(.Some(j)) {
+                partner[i] = .Some(j)
+                taken[j] = true
+            }
+        }
+    }
+    let found: Vec<Event> = []
+    for i in 0..old.len() {
+        let item = old[i].item
+        let .Some(j) = partner[i] else {
+            found.push(Event { code: "D", kind: item.kind, name: item.name.clone(), before: .Some(old[i].place()), after: .None })
+            continue
+        }
+        let change = code(old[i], new[j])
+        if change.is_empty() { continue }
+        found.push(Event { code: change, kind: item.kind, name: item.name.clone(), before: .Some(old[i].place()), after: .Some(new[j].place()) })
+    }
+    for j in 0..new.len() {
+        if taken[j] { continue }
+        found.push(Event { code: "A", kind: new[j].item.kind, name: new[j].item.name.clone(), before: .None, after: .Some(new[j].place()) })
+    }
+    found
+}
+
+priv fn unique(symbols: Vec<Symbol>, with_path: bool, is_free: u64 -> bool) -> Map<str, Option<u64>> {
+    let found: Map<str, Option<u64>> = Map.new()
+    for i in 0..symbols.len() {
+        if !is_free(i) { continue }
+        let key = symbols[i].key(with_path)
+        let first: Option<u64> = if found.contains(key) { .None } else { .Some(i) }
+        found.insert(key, first)
+    }
+    found
+}

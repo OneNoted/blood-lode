@@ -1,0 +1,93 @@
+namespace patch
+
+pub fn words(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    let effort = lines.Effort.new()
+    for change in changes {
+        push_title(mut out, change)
+        let old = contents(mut r, change.before())?
+        let new = contents(mut r, change.after())?
+        if old is .Text(before) && new is .Text(after) {
+            push_words(mut out, lines.Text.of(before.clone()), lines.Text.of(after.clone()), mut effort)
+        } else {
+            out.push_str("Binary content differs\n")
+        }
+        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+    }
+    out
+}
+
+priv fn push_title(mut out: Vec<u8>, change: tree.Change) {
+    out.push_str("${change.code()} ")
+    if change is .Renamed { before, .. } { out.push_str("${tree.quoted(before.path)} → ") }
+    out.push_str(tree.quoted(change.path()))
+    if change.before() is .Some(before) && change.after() is .Some(after) && before.mode != after.mode {
+        out.push_str(" (${before.mode.octal()} → ${after.mode.octal()})")
+    }
+    out.push('\n')
+}
+
+pub fn push_words(mut out: Vec<u8>, old: lines.Text, new: lines.Text, mut effort: lines.Effort) {
+    let spans = lines.compare(old.data, new.data)
+    let pairs = lines.pairs(old, new, spans, mut effort)
+    let next: u64 = 0
+    for span in spans {
+        let a = span.a
+        let b = span.b
+        while next < pairs.len() && pairs[next].left < span.a + span.drop {
+            let pair = pairs[next]
+            for i in a..pair.left { push_line(mut out, "${i + 1}:-  ", old.line(i)) }
+            for i in b..pair.right { push_line(mut out, "+:${i + 1}  ", new.line(i)) }
+            push_pair(mut out, pair, old.line(pair.left), new.line(pair.right))
+            a = pair.left + 1
+            b = pair.right + 1
+            next += 1
+        }
+        for i in a..span.a + span.drop { push_line(mut out, "${i + 1}:-  ", old.line(i)) }
+        for i in b..span.b + span.add { push_line(mut out, "+:${i + 1}  ", new.line(i)) }
+    }
+}
+
+priv fn push_line(mut out: Vec<u8>, label: str, line: [u8]) {
+    out.push_str(label)
+    push_visible(mut out, lines.without_end(line))
+    if !line.ends_with(b"\n") { out.push_str(" [no newline]") }
+    out.push('\n')
+}
+
+priv fn push_pair(mut out: Vec<u8>, pair: lines.Pair, old: [u8], new: [u8]) {
+    out.push_str("${pair.left + 1}:${pair.right + 1}  ")
+    let at: u64 = 0
+    for edit in pair.edits {
+        push_visible(mut out, old[at..edit.a])
+        if edit.drop > 0 {
+            out.push_str("[-")
+            push_visible(mut out, old[edit.a..edit.a + edit.drop])
+            out.push_str("-]")
+        }
+        if edit.add > 0 {
+            out.push_str("{+")
+            push_visible(mut out, new[edit.b..edit.b + edit.add])
+            out.push_str("+}")
+        }
+        at = edit.a + edit.drop
+    }
+    push_visible(mut out, lines.without_end(old)[at..])
+    let was = line_end(old)
+    let now = line_end(new)
+    if was != now { out.push_str("[-$was-]{+$now+}") } else if was == "no newline" { out.push_str(" [no newline]") }
+    out.push('\n')
+}
+
+priv fn line_end(line: [u8]) -> str {
+    if line.ends_with(b"\r\n") { "CRLF" } else if line.ends_with(b"\n") { "LF" } else { "no newline" }
+}
+
+pub fn push_visible(mut out: Vec<u8>, text: [u8]) {
+    for byte in text {
+        if byte < ' ' && byte != '\t' || byte == 127 {
+            out.push_str("\\x")
+            out.push_hex(byte.to_u64(), 2, .Lower)
+        } else { out.push(byte) }
+    }
+}

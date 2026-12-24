@@ -1,0 +1,132 @@
+namespace patch
+
+@derive(Copy, Eq, cli.Value)
+pub enum Format { Patch, Words, Stats, Names, Raw, Symbols }
+
+priv const MAX_OUTPUT: u64 = 268_435_456
+priv const CONTEXT: u64 = 3
+
+@derive(Copy, Eq)
+pub enum Ending { Line, Zero }
+
+pub fn push_path(mut out: Vec<u8>, path: str, ending: Ending) {
+    if ending is .Zero {
+        out.push_str(path)
+        out.push(0)
+    } else {
+        out.push_str(tree.quoted(path))
+        out.push('\n')
+    }
+}
+
+pub fn names(changes: Vec<tree.Change>, ending: Ending) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for change in changes { push_name(mut out, change, ending) }
+    out
+}
+
+priv fn push_name(mut out: Vec<u8>, change: tree.Change, ending: Ending) {
+    out.push_str(change.code())
+    out.push(if ending is .Zero { 0 } else { '\t' })
+    push_paths(mut out, change, ending)
+}
+
+priv fn push_paths(mut out: Vec<u8>, change: tree.Change, ending: Ending) {
+    if change is .Renamed { before, .. } {
+        if ending is .Zero { push_path(mut out, before.path, .Zero) } else { out.push_str("${tree.quoted(before.path)}\t") }
+    }
+    push_path(mut out, change.path(), ending)
+}
+
+pub fn raw(changes: Vec<tree.Change>, format: git.ObjectFormat, ending: Ending) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for change in changes {
+        let (old_mode, old_id) = side(change.before(), format)
+        let (new_mode, new_id) = side(change.after(), format)
+        out.push_str(":$old_mode $new_mode $old_id $new_id ")
+        push_name(mut out, change, ending)
+    }
+    out
+}
+
+priv fn side(entry: Option<view tree.Entry>, format: git.ObjectFormat) -> (str, git.Oid) {
+    if entry is .Some(known) { (known.mode.in_diffs().octal(), known.id) } else { ("000000", git.Oid.zero(format)) }
+}
+
+pub enum Contents { Text { data: Vec<u8> }, Binary }
+
+pub fn contents(mut r: repo.Repository, entry: Option<view tree.Entry>) -> Contents needs { std.sys.Fs } fails { repo.Fault } {
+    let .Some(file) = entry else { return .Text([]) }
+    if file.mode is .Module { return .Text(std.bytes.of_str("Subproject commit ${file.id}\n")) }
+    let data = r.contents(file.id, .Blob)?
+    if lines.is_binary(data) { .Binary } else { .Text(data) }
+}
+
+pub fn stats(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    for change in changes {
+        let old = contents(mut r, change.before())?
+        let new = contents(mut r, change.after())?
+        if old is .Text(before) && new is .Text(after) {
+            let spans = lines.compare(before, after)
+            out.push_str("${lines.added(spans)}\t${lines.removed(spans)}\t")
+        } else {
+            out.push_str("-\t-\t")
+        }
+        push_name(mut out, change, .Line)
+    }
+    out
+}
+
+pub fn unified(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    for change in changes {
+        if change is .Retyped { before, after } {
+            push_patch(mut r, mut out, .Deleted(before.clone()))?
+            push_patch(mut r, mut out, .Added(after.clone()))?
+        } else {
+            push_patch(mut r, mut out, change)?
+        }
+        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+    }
+    out
+}
+
+priv fn push_patch(mut r: repo.Repository, mut out: Vec<u8>, change: tree.Change) needs { std.sys.Fs } fails { repo.Fault } {
+    let before = change.before()
+    let after = change.after()
+    let old_path = if before is .Some(entry) { entry.path.clone() } else { change.path() }
+    let left = tree.quoted("a/$old_path")
+    let right = tree.quoted("b/${change.path()}")
+    out.push_str("diff --git $left $right\n")
+    push_header(mut out, change, r.format)
+    let old = contents(mut r, before)?
+    let new = contents(mut r, after)?
+    if before is .None { left = "/dev/null" }
+    if after is .None { right = "/dev/null" }
+    if old is .Text(one) && new is .Text(two) {
+        out.push_bytes(diff.format_unified_raw(one, two, labelled(left), labelled(right), CONTEXT))
+    } else if side(before, r.format).1 != side(after, r.format).1 {
+        out.push_str("Binary files $left and $right differ\n")
+    }
+}
+
+priv fn push_header(mut out: Vec<u8>, change: tree.Change, format: git.ObjectFormat) {
+    let (old_mode, old_id) = side(change.before(), format)
+    let (new_mode, new_id) = side(change.after(), format)
+    match change {
+        .Added { .. } => out.push_str("new file mode $new_mode\n"),
+        .Deleted { .. } => out.push_str("deleted file mode $old_mode\n"),
+        _ => if old_mode != new_mode { out.push_str("old mode $old_mode\nnew mode $new_mode\n") },
+    }
+    if change is .Renamed { before, after, percent } {
+        out.push_str("similarity index $percent%\nrename from ${tree.quoted(before.path)}\nrename to ${tree.quoted(after.path)}\n")
+    }
+    if old_id == new_id { return }
+    let shared = if old_mode == new_mode { " $old_mode" } else { "" }
+    out.push_str("index $old_id..$new_id$shared\n")
+}
+
+priv fn labelled(name: str) -> Vec<u8> {
+    std.bytes.of_str(if name.contains(" ") && !name.starts_with("\"") { "$name\t" } else { name.clone() })
+}

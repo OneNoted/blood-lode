@@ -1,0 +1,91 @@
+namespace search
+
+@derive(Copy, Eq)
+pub enum Look { Counts, Lines }
+
+pub struct Pickaxe {
+    pub term: Term
+    pub look: Look
+    pub path: str = ""
+    pub commits_only: bool = false
+}
+
+pub fn pickaxe(mut r: repo.Repository, graph: history.Graph, commits: Vec<u64>, search: Pickaxe) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    let counts: Map<git.Oid, u64> = Map.new()
+    for at in commits {
+        let commit = graph.commits[at].clone()
+        let base: Option<git.Oid> = if graph.first_parent(at) is .Some(parent) { .Some(graph.commits[parent].tree) } else { .None }
+        for change in searched(tree.compare(mut r, base, .Some(commit.tree), search.path)?) {
+            let before = out.len()
+            match search.look {
+                .Counts => push_counts(mut r, mut out, mut counts, commit.id, change, search)?,
+                .Lines => push_lines(mut r, mut out, commit.id, change, search)?,
+            }
+            if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+            if search.commits_only && out.len() > before { break }
+        }
+    }
+    out
+}
+
+pub fn searched(changes: Vec<tree.Change>) -> Vec<tree.Change> {
+    let files: Vec<tree.Change> = []
+    for change in changes {
+        if tree.between(file_only(change.before()), file_only(change.after())) is .Some(narrowed) { files.push(narrowed) }
+    }
+    tree.without_moves(files)
+}
+
+priv fn file_only(entry: Option<view tree.Entry>) -> Option<tree.Entry> {
+    let .Some(known) = entry else { return .None }
+    if known.mode.is_file() { .Some(known.to_owned()) } else { .None }
+}
+
+priv fn push_counts(
+    mut r: repo.Repository, mut out: Vec<u8>, mut counts: Map<git.Oid, u64>, commit: git.Oid, change: tree.Change, search: Pickaxe,
+) needs { std.sys.Fs } fails { repo.Fault } {
+    let before = count(mut r, mut counts, change.before(), search.term)?
+    let after = count(mut r, mut counts, change.after(), search.term)?
+    if before == after { return }
+    if search.commits_only { out.push_str("$commit\n") } else { out.push_str("$commit\t$before\t$after\t${tree.quoted(change.path())}\n") }
+}
+
+priv fn count(mut r: repo.Repository, mut counts: Map<git.Oid, u64>, entry: Option<view tree.Entry>, term: Term) -> u64 needs { std.sys.Fs } fails { repo.Fault } {
+    let .Some(file) = entry else { return 0 }
+    if counts.get_cloned(file.id) is .Some(known) { return known }
+    let data = r.contents(file.id, .Blob)?
+    let found = if lines.is_binary(data) { 0 } else { term.count(data) }
+    counts.insert(file.id, found)
+    found
+}
+
+priv fn push_lines(mut r: repo.Repository, mut out: Vec<u8>, commit: git.Oid, change: tree.Change, search: Pickaxe) needs { std.sys.Fs } fails { repo.Fault } {
+    let old = patch.contents(mut r, change.before())?
+    let new = patch.contents(mut r, change.after())?
+    if old is .Text(before) && new is .Text(after) {
+        push_edits(mut out, "$commit", tree.quoted(change.path()), before, after, search)
+    }
+}
+
+pub fn push_edits(mut out: Vec<u8>, commit: str, name: str, before: Vec<u8>, after: Vec<u8>, search: Pickaxe) {
+    if search.term.count(before) + search.term.count(after) == 0 { return }
+    let old = lines.Text.of(before.clone())
+    let new = lines.Text.of(after.clone())
+    for span in lines.compare(before, after) {
+        for i in span.a..span.a + span.drop { if push_edit(mut out, commit, name, "-${i + 1}", old.line(i), search) { return } }
+        for i in span.b..span.b + span.add { if push_edit(mut out, commit, name, "+${i + 1}", new.line(i), search) { return } }
+    }
+}
+
+priv fn push_edit(mut out: Vec<u8>, commit: str, name: str, place: str, line: [u8], search: Pickaxe) -> bool {
+    if search.term.count(line) == 0 { return false }
+    if search.commits_only {
+        out.push_str("$commit\n")
+        return true
+    }
+    out.push_str("$commit\t$place\t$name\t")
+    patch.push_visible(mut out, lines.without_end(line))
+    out.push('\n')
+    false
+}

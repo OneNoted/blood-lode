@@ -1,0 +1,35 @@
+namespace search
+
+@derive(Copy, Eq)
+pub enum Listing { Lines, Counts, Files }
+
+priv const MAX_OUTPUT: u64 = 268_435_456
+priv const MAX_SEARCHED: u64 = 4_294_967_296
+
+pub fn grep(mut r: repo.Repository, root: git.Oid, path: str, term: Term, listing: Listing) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    let searched: u64 = 0
+    for file in tree.list(mut r, root, path)? {
+        if !file.mode.is_file() { continue }
+        let data = r.contents(file.id, .Blob)?
+        searched += data.len()
+        if searched > MAX_SEARCHED { fail repo.Fault.TooMuch(.SearchedBytes) }
+        if !lines.is_binary(data) { push_hits(mut out, file.path, term.hits(data), listing) }
+        if out.len() > MAX_OUTPUT { fail repo.Fault.TooMuch(.Output) }
+    }
+    out
+}
+
+pub fn push_hits(mut out: Vec<u8>, path: str, hits: Vec<Hit>, listing: Listing) {
+    if hits.is_empty() { return }
+    let name = tree.quoted(path)
+    match listing {
+        .Files => out.push_str("$name\n"),
+        .Counts => out.push_str("$name:${hits.len()}\n"),
+        .Lines => for hit in hits {
+            out.push_str("$name:${hit.number}:")
+            patch.push_visible(mut out, hit.line)
+            out.push('\n')
+        },
+    }
+}

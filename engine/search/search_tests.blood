@@ -1,0 +1,65 @@
+namespace search
+
+priv fn occurrences(text: str, data: str, ignore_case: bool, whole_word: bool) -> u64 fails { repo.Fault } {
+    Term.new(text, Matching { ignore_case, whole_word })?.count(data)
+}
+
+test "text is matched literally and without overlaps" {
+    assert occurrences("aa", "aaaaa", false, false)? == 2 && occurrences(".*", "a.*b", false, false)? == 1 && occurrences("x", "", false, false)? == 0
+    assert occurrences("Rain", "rain RAIN Rain", true, false)? == 3 && occurrences("É", "é É", true, false)? == 1
+}
+
+test "whole words end at letters, digits, underscores and other alphabets" {
+    assert occurrences("rain", "rain rainy brain rain_2 rain.rain (rain)", false, true)? == 4
+    assert occurrences("rain", "rainé rain-", false, true)? == 1
+}
+
+test "a term is one line of limited length" {
+    for text in ["", "a\nb", "a\rb", std.text.repeat("x", 8193)] { assert (try Term.new(text, Matching {})) is .Err(.BadTerm) }
+}
+
+test "hits carry their line number and text" {
+    let hits = Term.new("b", Matching {})?.hits(b"a\nb one\r\n\nlast b")
+    assert [(hit.number, std.text.from_utf8_lossy(hit.line)) for hit in hits] == [(2, "b one"), (4, "last b")]
+}
+
+test "searching a version skips binary files and links" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let root = box.tree([
+            .Text { path: "a b", text: "one rain\ntwo\nrain rain\n" }, .Bytes { path: "bin", data: [0, 'r', 'a', 'i', 'n'] },
+            .Link { path: "link", to: "rain" }, .Text { path: "src/x", text: "rain" },
+        ])?
+        let r = repo.open("/r")?
+        let term = Term.new("rain", Matching {})?
+        assert std.text.from_utf8_lossy(grep(mut r, root, "", term, .Lines)?) == "a b:1:one rain\na b:3:rain rain\nsrc/x:1:rain\n"
+        assert std.text.from_utf8_lossy(grep(mut r, root, "", term, .Counts)?) == "a b:2\nsrc/x:1\n"
+        assert std.text.from_utf8_lossy(grep(mut r, root, "src", term, .Files)?) == "src/x\n"
+    }
+}
+
+priv fn dug(mut r: repo.Repository, look: Look, path: str, commits_only: bool) -> str needs { std.sys.Fs } fails { repo.Fault } {
+    let graph = history.from(mut r, "HEAD")?
+    let term = Term.new("rain", Matching {})?
+    let found = pickaxe(mut r, graph, [at for at in 0..graph.len()], Pickaxe { term, look, path: path.clone(), commits_only })?
+    let text = std.text.from_utf8_lossy(found)
+    for commit in graph.commits { text = text.replace("${commit.id}", commit.subject) }
+    text
+}
+
+test "history is searched for commits that change a count or a line" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let add = box.save("add", [.Text { path: "a", text: "rain 1\nsun\n" }], [])?
+        let moved = box.save("move", [.Text { path: "b", text: "rain 1\nsun\n" }], [add])?
+        let edit = box.save("edit", [.Text { path: "b", text: "rain 2\nsun\n" }], [moved])?
+        let sun = box.save("sun", [.Text { path: "b", text: "rain 2\nmoon\n" }], [edit])?
+        let drop = box.save("drop", [.Link { path: "b", to: "rain" }], [sun])?
+        box.point("refs/heads/main", drop)?
+        let r = repo.open("/r")?
+        assert dug(mut r, .Counts, "", false)? == "drop\t1\t0\tb\nadd\t0\t1\ta\n"
+        assert dug(mut r, .Lines, "", false)? == "drop\t-1\tb\train 2\nedit\t-1\tb\train 1\nedit\t+1\tb\train 2\nadd\t+1\ta\train 1\n"
+        assert dug(mut r, .Lines, "", true)? == "drop\nedit\nadd\n"
+        assert dug(mut r, .Counts, "b", true)? == "drop\nmove\n" && dug(mut r, .Counts, "c", true)? == ""
+    }
+}

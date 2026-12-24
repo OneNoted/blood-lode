@@ -1,0 +1,98 @@
+namespace outline
+
+priv fn words(text: str) -> str fails { Unreadable } {
+    let source = read(text)?
+    std.text.join([source.word(i).to_owned() for i in 0..source.len()], "|")
+}
+
+priv fn listed(text: str) -> str fails { Unreadable } {
+    std.text.join(["${item.kind.word()} ${item.name} ${item.line}-${item.last}" for item in outline(read(text)?)?.items], "\n")
+}
+
+priv fn trouble(text: str) -> str { try { let _ = outline(read(text)?)?; "" } catch { Unreadable { line, why } => "$line: $why" } }
+
+test "words, signs and quotes are told apart" {
+    assert words("fn a_1(x: str) -> u8 { x // note }\n}")? == "fn|a_1|(|x|:|str|)|-|>|u8|{|x|}"
+    assert words("let s = \"a } \\\" $${n}\" + 'x' + '\\''")? == "let|s|=|\"a } \\\" $${n}\"|+|'x'|+|'\\''"
+    assert words("\"$${call(\"}\")} b\" é")? == "\"$${call(\"}\")} b\"|é"
+    assert words("r\"\\\" r#\"a\"b\"# b\"x\" rest \"\"\"\n  \"q\" }\n\"\"\"")? == "r\"\\\"|r#\"a\"b\"#|b\"x\"|rest|\"\"\"\n  \"q\" }\n\"\"\""
+}
+
+test "unfinished source names the line and never loops" {
+    assert trouble("a\n\"open") == "2: a string has no end" && trouble("r#\"open\"") == "1: a raw string has no end"
+    assert trouble("\"$${x") == "1: a value in a string has no end" && trouble("fn (") == "1: a name is missing"
+    assert trouble("fn a() {\n  (\n}") == "3: } closes nothing" && trouble("\nfn a() {") == "2: a bracket is never closed"
+}
+
+test "declarations keep their name, their lines and their header" {
+    let source = """
+        namespace rain.gauge
+
+        @derive(Copy, Eq)
+        pub enum Kind { Dry, Wet { by: u64 } }
+
+        const LIMIT: u64 = sum([1, 2])
+        priv const NAMES: [str; 1] = ["a"]
+        type Percent = u64 where self <= 100
+        pub trait Reads { fn read(x: Self) -> u64; }
+        impl<T: Ord> Reads for Box<T> {
+            fn read(x: Self) -> u64 { 0 }
+        }
+
+        pub fn Gauge.read(gauge: Gauge, f: u64 -> bool)
+            -> u64 needs { std.sys.Fs } fails { Dry }
+            ensures { r => r > 0 } {
+            fn inner() {}
+        }
+        extern service Clock { fn now() -> u64 = "now"; }
+        pub bundle Quiet = { std.sys.Clock.Fixed }
+        test "it \\"rains\\"" { assert true }
+        """
+    assert listed(source)? == std.text.join([
+        "enum rain.gauge.Kind 3-4", "const rain.gauge.LIMIT 6-6", "const rain.gauge.NAMES 7-7", "type rain.gauge.Percent 8-8",
+        "trait rain.gauge.Reads 9-9", "impl Reads for Box<T> 10-12", "fn rain.gauge.Gauge.read 14-18",
+        "service rain.gauge.Clock 19-19", "bundle rain.gauge.Quiet 20-20", "test it \\\"rains\\\" 21-21",
+    ], "\n")
+    let items = outline(read(source)?)?.items
+    assert items[2].hidden && !items[0].hidden && items[1].signature == "const LIMIT: u64"
+    assert items[6].signature == "pub fn Gauge.read(gauge: Gauge, f: u64 -> bool) -> u64 needs { std.sys.Fs } fails { Dry } ensures { r => r > 0 }"
+}
+
+test "any text is read or refused, never more" {
+    verify.property(seed: 3, trials: 400) { mut t =>
+        let parts = ["fn ", "a", "{", "}", "(", ")", "\"", "$${", "'", "r#", "//", "\n", "@", "=", "namespace ", "test ", "é", "<", "impl ", "\\", "Package", ":", "deps", "["]
+        let text = std.text.join([parts[t.pick(parts.len())].clone() for _ in 0..t.pick(30)], "")
+        let _ = trouble(text)
+        let source = read(text) catch { Unreadable { .. } => return true }
+        let _ = manifest(source)
+        source.len() <= text.len()
+    }
+}
+
+priv fn seen(text: str, file: u64, path: str) -> Vec<Symbol> fails { Unreadable } { symbols(outline(read(text)?)?, file, path) }
+
+priv fn told(events: Vec<Event>) -> str { std.text.join(["${event.code} ${event.name}" for event in events], ", ") }
+
+test "changes of layout are no changes, headers and bodies are told apart" {
+    let old = "fn same(x: u64) { x }\nfn body() { 1 }\nfn header(x: u8) {}\nstruct Row { a: u64 }\nconst N: u64 = 1\nfn gone() {}"
+    let new = "// moved\nfn same( x : u64 ) {\n  x // note\n}\nfn body() { 2 }\nfn header(x: u16) {}\nstruct Row { a: u8 }\nconst N: u64 = 2\nfn fresh() {}"
+    assert told(events(seen(old, 0, "a")?, seen(new, 0, "a")?)) == "M body, S header, S Row, M N, D gone, A fresh"
+}
+
+test "declarations are followed into another file" {
+    let old = seen("fn move_me() { 1 }\nfn twin() {}", 0, "a")?
+    old.append_move(seen("fn twin() { 2 }", 1, "b")?)
+    let new = seen("fn move_me() { 1 }", 2, "c")?
+    new.append_move(seen("fn twin() { 3 }", 1, "b")?)
+    let found = events(old, new)
+    assert told(found) == "R move_me, D twin, M twin"
+    assert found[0].before == Option.Some(Place { file: 0, line: 1 }) && found[0].after == Option.Some(Place { file: 2, line: 1 })
+}
+
+test "a manifest gives name, version and dependencies" {
+    let .Some(found) = manifest(read("Package {\n deps: [Dep { name: \"zip\", source: .Blood }, Dep { name: \"math\" }]\n version: \"0.2.0-rc.3\", name: \"gauge\"\n}")?) else { fail Unreadable { line: 0, why: "none" } }
+    assert found == Manifest { name: "gauge", version: "0.2.0-rc.3", dependencies: ["math", "zip"] }
+    for text in ["Package { version: \"1\" }", "Package { name: \"a\", name: \"b\" }", "Workspace { name: \"a\" }", "Package { name: other }", "Package { name: \"../x\" }", "Package {", ""] {
+        assert manifest(read(text)?) is .None
+    }
+}

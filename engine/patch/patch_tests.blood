@@ -1,0 +1,78 @@
+namespace patch
+
+priv fn between(old: Vec<kit.Item>, new: Vec<kit.Item>, format: Format) -> str needs { std.sys.Fs } fails { repo.Fault, std.sys.IoError } {
+    let box = kit.create("/r", .Sha1)?
+    let before = box.tree(old)?
+    let after = box.tree(new)?
+    let r = repo.open("/r")?
+    let changes = tree.find_renames(mut r, tree.compare(mut r, .Some(before), .Some(after), "")?, .Similar, tree.MAX_COMPARED)?
+    std.text.from_utf8_lossy(match format {
+        .Patch | .Symbols => unified(mut r, changes)?,
+        .Words => words(mut r, changes)?,
+        .Stats => stats(mut r, changes)?,
+        .Names => names(changes, .Line),
+        .Raw => raw(changes, r.format, .Line),
+    })
+}
+
+test "a patch names the missing side and the missing line end" {
+    provide { std.sys.MemFs } {
+        let text = between([], [.Text { path: "my notes", text: "a\nb" }], .Patch)?
+        assert text == "diff --git a/my notes b/my notes\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..0a207c060e61f3b88eaee0a8cd0696f46fb155eb\n--- /dev/null\n+++ b/my notes\t\n@@ -0,0 +1,2 @@\n+a\n+b\n\\ No newline at end of file\n"
+        assert between([.Text { path: "x", text: "" }], [], .Patch)?.ends_with("deleted file mode 100644\nindex e69de29bb2d1d6434b8b29ae775ad8c2e48c5391..0000000000000000000000000000000000000000\n")
+    }
+}
+
+test "a moved program shows both modes and no text" {
+    provide { std.sys.MemFs } {
+        let text = between([.Text { path: "a", text: "run\n" }], [.Program { path: "b", text: "run\n" }], .Patch)?
+        assert text == "diff --git a/a b/b\nold mode 100644\nnew mode 100755\nsimilarity index 100%\nrename from a\nrename to b\n"
+        assert between([.Text { path: "a", text: "run\n" }], [.Program { path: "b", text: "run\n" }], .Stats)? == "0\t0\tR100\ta\tb\n"
+    }
+}
+
+test "a file that becomes a link is deleted and added" {
+    provide { std.sys.MemFs } {
+        let text = between([.Text { path: "a", text: "b" }], [.Link { path: "a", to: "b" }], .Patch)?
+        assert text.contains("deleted file mode 100644\n") && text.contains("new file mode 120000\n")
+        assert between([.Text { path: "a", text: "b" }], [.Link { path: "a", to: "b" }], .Names)? == "T\ta\n"
+    }
+}
+
+test "binary files are counted with dashes" {
+    provide { std.sys.MemFs } {
+        let old: Vec<kit.Item> = [.Bytes { path: "i", data: [0, 1] }]
+        let new: Vec<kit.Item> = [.Bytes { path: "i", data: [0, 2] }]
+        assert between(old, new, .Stats)? == "-\t-\tM\ti\n"
+        assert between(old, new, .Patch)?.ends_with("Binary files a/i and b/i differ\n")
+        assert between(old, new, .Words)? == "M i\nBinary content differs\n"
+    }
+}
+
+test "a submodule is compared by its commit" {
+    provide { std.sys.MemFs } {
+        let one = git.Oid.hash_object(.Sha1, .Blob, b"1")
+        let two = git.Oid.hash_object(.Sha1, .Blob, b"2")
+        let text = between([.Module { path: "m", commit: one }], [.Module { path: "m", commit: two }], .Patch)?
+        assert text.ends_with("-Subproject commit $one\n+Subproject commit $two\n")
+        assert between([.Module { path: "m", commit: one }], [], .Raw)? == ":160000 000000 $one ${git.Oid.zero(.Sha1)} D\tm\n"
+    }
+}
+
+priv fn word_diff(old: str, new: str) -> str {
+    let out: Vec<u8> = []
+    let effort = lines.Effort.new()
+    push_words(mut out, lines.Text.of(std.bytes.of_str(old)), lines.Text.of(std.bytes.of_str(new)), mut effort)
+    std.text.from_utf8_lossy(out)
+}
+
+test "word changes are marked inside their line" {
+    assert word_diff("let a = read(1)\n", "let a = read(22)\n") == "1:1  let a = read([-1-]{+22+})\n"
+    assert word_diff("keep\nlet a = one\nlet b = two\n", "keep\nlet a = 1\nfresh\nlet b = 2\n") == "2:2  let a = [-one-]{+1+}\n+:3  fresh\n3:4  let b = [-two-]{+2+}\n"
+    assert word_diff("one two\r\n", "one two") == "1:1  one two[-CRLF-]{+no newline+}\n"
+    assert word_diff("gone\n", "") == "1:-  gone\n" && word_diff("", "new") == "+:1  new [no newline]\n"
+}
+
+test "control characters never reach the terminal" {
+    assert word_diff("", "\u{1b}[2J\ttext\u{7f}\n") == "+:1  \\x1b[2J\ttext\\x7f\n"
+}

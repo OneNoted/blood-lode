@@ -1,0 +1,143 @@
+namespace outline
+
+@derive(Copy, Eq)
+pub enum Shape { Word, Sign, Quote }
+
+@derive(Copy)
+pub struct Token {
+    pub shape: Shape
+    pub from: u64
+    pub to: u64
+    pub line: u64
+    pub last: u64
+}
+
+pub struct Source { pub text: str, pub tokens: Vec<Token> }
+
+pub struct Unreadable { pub line: u64, pub why: str }
+
+priv struct Reader { text: Vec<u8>, at: u64, line: u64 }
+
+priv const MAX_TOKENS: u64 = 1_000_000
+priv const MAX_NESTING: u64 = 32
+
+pub fn read(text: str) -> Source fails { Unreadable } {
+    let reader = Reader { text: std.bytes.of_str(text), at: 0, line: 1 }
+    let tokens: Vec<Token> = []
+    while reader.skip_blank() {
+        if tokens.len() == MAX_TOKENS { fail Unreadable { line: reader.line, why: "the file has too many words" } }
+        let from = reader.at
+        let line = reader.line
+        let shape = reader.next()?
+        tokens.push(Token { shape, from, to: reader.at, line, last: reader.line })
+    }
+    Source { text: text.clone(), tokens }
+}
+
+pub fn Source.len(source: Source) -> u64 { source.tokens.len() }
+
+pub fn Source.word(source: Source, i: u64) -> view str from { source } {
+    if i >= source.tokens.len() { return "" }
+    source.text[source.tokens[i].from..source.tokens[i].to]
+}
+
+pub fn Source.last_line(source: Source, i: u64) -> u64 { if i < source.tokens.len() { source.tokens[i].last } else { 0 } }
+
+priv fn Reader.peek(reader: Reader, ahead: u64) -> u8 {
+    if reader.at + ahead < reader.text.len() { reader.text[reader.at + ahead] } else { 0 }
+}
+
+priv fn Reader.step(mut reader: Reader) {
+    if reader.peek(0) == '\n' { reader.line += 1 }
+    reader.at += 1
+}
+
+priv fn Reader.is_done(reader: Reader) -> bool { reader.at >= reader.text.len() }
+
+priv fn Reader.skip_blank(mut reader: Reader) -> bool {
+    while !reader.is_done() {
+        if reader.peek(0) == '/' && reader.peek(1) == '/' {
+            reader.at = std.bytes.find_byte(reader.text, reader.at, reader.text.len(), '\n')
+        } else if reader.peek(0) <= ' ' {
+            reader.step()
+        } else {
+            return true
+        }
+    }
+    false
+}
+
+priv fn Reader.next(mut reader: Reader) -> Shape fails { Unreadable } {
+    let first = reader.peek(0)
+    if first == '"' || first == '\'' { reader.quoted(0)?; return .Quote }
+    if first == 'r' && reader.raw()? { return .Quote }
+    if (first == 'b' || first == 'c') && reader.peek(1) == '"' {
+        reader.at += 1
+        reader.quoted(0)?
+        return .Quote
+    }
+    if lines.is_word(first) {
+        while lines.is_word(reader.peek(0)) { reader.at += 1 }
+        return .Word
+    }
+    reader.at += 1
+    while !reader.is_done() && reader.peek(0) & 0xc0 == 0x80 { reader.at += 1 }
+    .Sign
+}
+
+priv fn Reader.raw(mut reader: Reader) -> bool fails { Unreadable } {
+    let marks: u64 = 0
+    while reader.peek(1 + marks) == '#' { marks += 1 }
+    if reader.peek(1 + marks) != '"' { return false }
+    let line = reader.line
+    reader.at += marks + 2
+    while !reader.is_done() {
+        let closes = reader.peek(0) == '"' && for i in 0..marks { if reader.peek(1 + i) != '#' { break false } } else { true }
+        reader.step()
+        if closes { reader.at += marks; return true }
+    }
+    fail Unreadable { line, why: "a raw string has no end" }
+}
+
+priv fn Reader.quoted(mut reader: Reader, nesting: u64) fails { Unreadable } {
+    let line = reader.line
+    if nesting > MAX_NESTING { fail Unreadable { line, why: "strings are nested too deep" } }
+    let quote = reader.peek(0)
+    let width: u64 = if quote == '"' && reader.peek(1) == '"' && reader.peek(2) == '"' { 3 } else { 1 }
+    reader.at += width
+    while !reader.is_done() {
+        let byte = reader.peek(0)
+        if byte == quote && (width == 1 || reader.peek(1) == quote && reader.peek(2) == quote) {
+            reader.at += width
+            return
+        }
+        if byte == '\\' {
+            reader.at += 1
+            reader.step()
+        } else if quote == '"' && byte == '$' && reader.peek(1) == '$' {
+            reader.at += 2
+        } else if quote == '"' && byte == '$' && reader.peek(1) == '{' {
+            reader.at += 2
+            reader.hole(nesting + 1)?
+        } else {
+            reader.step()
+        }
+    }
+    fail Unreadable { line, why: "a string has no end" }
+}
+
+priv fn Reader.hole(mut reader: Reader, nesting: u64) fails { Unreadable } {
+    let line = reader.line
+    let depth: u64 = 1
+    while reader.skip_blank() {
+        let byte = reader.peek(0)
+        if byte == '"' || byte == '\'' { reader.quoted(nesting)?; continue }
+        reader.step()
+        if byte == '{' { depth += 1 }
+        if byte == '}' {
+            depth -= 1
+            if depth == 0 { return }
+        }
+    }
+    fail Unreadable { line, why: "a value in a string has no end" }
+}
