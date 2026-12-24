@@ -8,7 +8,7 @@ export async function load(source) {
   const bytes = (address, length) => new Uint8Array(exports.memory.buffer, address, length)
 
   function withBytes(length, use) {
-    const address = exports.blood_alloc(Math.max(length, 1), 16) >>> 0
+    const address = length < 2 ** 32 ? exports.blood_alloc(Math.max(length, 1), 16) >>> 0 : 0
     if (!address) throw new Error("not enough memory")
     try {
       return use(address)

@@ -70,6 +70,6 @@ onmessage = async ({ data: { id, kind, ...wish } }) => {
   try {
     postMessage({ id, result: await answers[kind](wish) })
   } catch (error) {
-    postMessage({ id, error: error instanceof WebAssembly.RuntimeError || error instanceof RangeError ? "This history does not fit into a browser tab. The program for the command line can read it." : error.message })
+    postMessage({ id, error: error instanceof WebAssembly.RuntimeError || error instanceof RangeError ? "This history is damaged or does not fit into a browser tab. The program for the command line can tell." : error.message })
   }
 }

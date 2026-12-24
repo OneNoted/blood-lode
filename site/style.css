@@ -34,6 +34,7 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none }
 }
 header { grid-area: 1 / 1 / 2 / 3; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 14px 28px }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 23px; letter-spacing: -.035em; text-decoration: none }
+.brand span { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--muted); padding-top: 3px }
 nav { display: flex; gap: 26px; font-size: 16px; font-weight: 500 }
 
 .intro { grid-area: 2 / 1 / 4 / 2; z-index: 1; justify-self: start; align-self: start; padding: 14px 0 0 28px; max-width: 480px; pointer-events: none }
