@@ -57,9 +57,9 @@ test "history is searched for commits that change a count or a line" {
         let drop = box.save("drop", [.Link { path: "b", to: "rain" }], [sun])?
         box.point("refs/heads/main", drop)?
         let r = repo.open("/r")?
-        assert dug(mut r, .Counts, "", false)? == "drop\t1\t0\tb\nadd\t0\t1\ta\n"
-        assert dug(mut r, .Lines, "", false)? == "drop\t-1\tb\train 2\nedit\t-1\tb\train 1\nedit\t+1\tb\train 2\nadd\t+1\ta\train 1\n"
+        assert dug(mut r, .Counts, "", false)? == "add\t0\t1\ta\n"
+        assert dug(mut r, .Lines, "", false)? == "drop\t-1\tb\train 2\ndrop\t+1\tb\train\nedit\t-1\tb\train 1\nedit\t+1\tb\train 2\nadd\t+1\ta\train 1\n"
         assert dug(mut r, .Lines, "", true)? == "drop\nedit\nadd\n"
-        assert dug(mut r, .Counts, "b", true)? == "drop\nmove\n" && dug(mut r, .Counts, "c", true)? == ""
+        assert dug(mut r, .Counts, "b", true)? == "move\n" && dug(mut r, .Counts, "c", true)? == ""
     }
 }

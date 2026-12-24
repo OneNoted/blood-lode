@@ -53,6 +53,7 @@ test "likeness counts the lines two texts share" {
     assert profile.size == 6 && profile.likeness(Profile.of(b"a\nb\nc\n")) == 66 && profile.likeness(profile) == 100
     assert Profile.empty().likeness(Profile.empty()) == 0
     let long: Vec<u8> = Vec.filled(200, 'q')
+    assert Profile.of(b"a\r\nb\r\n").likeness(Profile.of(b"a\nb\n")) == 66
     assert Profile.of(long).likeness(Profile.of(long[..100])) == 32
 }
 

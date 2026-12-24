@@ -27,7 +27,7 @@ pub fn follow(mut r: repo.Repository, tip: str, path: str, renames: tree.Renames
         let parent = r.commit(commit.parents[0])?
         let found: Option<tree.Change> = if parent.tree == commit.tree { .None } else { step(mut r, parent.tree, commit.tree, file, renames)? }
         if found is .Some(change) {
-            let older = change.origin()
+            let older: Option<tree.Entry> = if change.before() is .Some(entry) { .Some(entry.to_owned()) } else { .None }
             versions.push(Version { commit, change, at_cut: false })
             file = older ?? return versions
         }

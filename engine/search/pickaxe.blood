@@ -32,14 +32,14 @@ pub fn pickaxe(mut r: repo.Repository, graph: history.Graph, commits: Vec<u64>, 
 pub fn searched(changes: Vec<tree.Change>) -> Vec<tree.Change> {
     let files: Vec<tree.Change> = []
     for change in changes {
-        if tree.between(file_only(change.before()), file_only(change.after())) is .Some(narrowed) { files.push(narrowed) }
+        if tree.between(with_text(change.before()), with_text(change.after())) is .Some(narrowed) { files.push(narrowed) }
     }
     tree.without_moves(files)
 }
 
-priv fn file_only(entry: Option<view tree.Entry>) -> Option<tree.Entry> {
+priv fn with_text(entry: Option<view tree.Entry>) -> Option<tree.Entry> {
     let .Some(known) = entry else { return .None }
-    if known.mode.is_file() { .Some(known.to_owned()) } else { .None }
+    if known.mode is .Module { .None } else { .Some(known.to_owned()) }
 }
 
 priv fn push_counts(
@@ -54,8 +54,7 @@ priv fn push_counts(
 priv fn count(mut r: repo.Repository, mut counts: Map<git.Oid, u64>, entry: Option<view tree.Entry>, term: Term) -> u64 needs { std.sys.Fs } fails { repo.Fault } {
     let .Some(file) = entry else { return 0 }
     if counts.get_cloned(file.id) is .Some(known) { return known }
-    let data = r.contents(file.id, .Blob)?
-    let found = if lines.is_binary(data) { 0 } else { term.count(data) }
+    let found = term.count(r.contents(file.id, .Blob)?)
     counts.insert(file.id, found)
     found
 }

@@ -8,14 +8,22 @@ pub fn Profile.empty() -> Profile { Profile { size: 0, weights: Map.new() } }
 
 pub fn Profile.of(data: [u8]) -> Profile {
     let profile = Profile.empty()
+    let text = if is_binary(data) { data.to_vec() } else { without_returns(data) }
     let at: u64 = 0
-    while at < data.len() {
-        let stop = std.num.min(at + MAX_CHUNK, data.len())
-        let end = std.num.min(std.bytes.find_byte(data, at, stop, '\n') + 1, stop)
-        profile.weigh(data[at..end], end - at)
+    while at < text.len() {
+        let stop = std.num.min(at + MAX_CHUNK, text.len())
+        let end = std.num.min(std.bytes.find_byte(text, at, stop, '\n') + 1, stop)
+        profile.weigh(text[at..end], end - at)
         at = end
     }
+    profile.size = data.len()
     profile
+}
+
+priv fn without_returns(data: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity_u8(data.len())
+    for i in 0..data.len() { if data[i] != '\r' || i + 1 == data.len() || data[i + 1] != '\n' { out.push(data[i]) } }
+    out
 }
 
 pub fn Profile.weigh(mut profile: Profile, chunk: [u8], weight: u64) {

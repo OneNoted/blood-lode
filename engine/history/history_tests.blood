@@ -211,7 +211,7 @@ test "a file is followed through moves, edits and a change of type" {
 
         let link = box.save("Link", [.Link { path: "src/b.blood", to: "x" }], [fourth])?
         box.point("refs/heads/link", link)?
-        assert [version.code() for version in follow(mut r, "link", "src/b.blood", .Similar)?] == ["T"]
+        assert [version.code() for version in follow(mut r, "link", "src/b.blood", .Similar)?] == ["T", "R084", "R100", "A"]
         box.write("shallow", "$third\n")?
         let cut = repo.open("/r")?
         assert [version.code() for version in follow(mut cut, "main", "src/b.blood", .Similar)?] == ["R084", "B"]
