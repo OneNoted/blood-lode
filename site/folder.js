@@ -83,6 +83,6 @@ export async function chosen(input) {
   if (parts.some(({ path }) => path === ".git")) throw new Error(WORKTREE)
   const inside = parts.filter(({ path }) => path.startsWith(".git/"))
   const bare = ["HEAD", "objects/"].every(name => parts.some(({ path }) => path.startsWith(name)))
-  if (!inside.length && !bare) throw new Error(NO_REPOSITORY)
+  if (!inside.length && !bare) throw new Error(`${NO_REPOSITORY} If it is there and this browser hides it, drop the folder on this page.`)
   return { title: title.replace(/\.git$/, ""), entries: inside.length ? inside : parts.map(({ path, file }) => ({ path: `.git/${path}`, file })) }
 }

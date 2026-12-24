@@ -33,6 +33,11 @@ description = "Compare the WebAssembly library with the program, byte for byte (
 depends = ["build", "wasm"]
 run = "node tests/module.mjs"
 
+[tasks.test-layers]
+description = "Check that the layers of every file cover its lines (needs Node); add paths for your own repositories"
+depends = ["build"]
+run = "node tests/layers.mjs"
+
 [tasks.test-page]
 description = "Use the page in headless Chromium (needs Node, Git, and CHROMIUM if it is not called chromium)"
 depends = ["build"]
