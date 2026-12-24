@@ -13,6 +13,7 @@ run = ["mkdir -p build", "blood build -o build/lode"]
 
 [tasks.wasm]
 description = "Build the WebAssembly library into build/lode.wasm"
+wait_for = ["build"]
 run = ["mkdir -p build", "blood build wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/lode.wasm"]
 
 [tasks.site]
