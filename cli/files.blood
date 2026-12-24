@@ -12,18 +12,17 @@ pub fn files(mut r: repo.Repository, rev: str, recursive: bool, ending: patch.En
 }
 
 pub fn changed(
-    mut r: repo.Repository, changes: Vec<tree.Change>, path: str, format: patch.Format, renames: tree.Renames, ending: patch.Ending,
+    mut r: repo.Repository, move changes: Vec<tree.Change>, path: str, format: patch.Format, renames: tree.Renames, ending: patch.Ending,
 ) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
-    if format is .Symbols { return symbol_events(mut r, [change.clone() for change in changes if change.touches(path)])? }
-    let paired = tree.find_renames(mut r, changes, renames, tree.MAX_COMPARED)?
-    let chosen = [change.clone() for change in paired if change.touches(path)]
+    let chosen = if format is .Symbols { changes } else { tree.find_renames(mut r, changes, renames, tree.MAX_COMPARED)? }
+    chosen.retain { change => change.touches(path) }
     match format {
         .Patch => patch.unified(mut r, chosen)?,
         .Words => patch.words(mut r, chosen)?,
         .Stats => patch.stats(mut r, chosen)?,
         .Names => patch.names(chosen, ending),
         .Raw => patch.raw(chosen, r.format, ending),
-        .Symbols => [],
+        .Symbols => symbol_events(mut r, chosen)?,
     }
 }
 
@@ -39,7 +38,7 @@ pub fn follow(versions: Vec<history.Version>) -> Vec<u8> {
 pub fn blame(mut r: repo.Repository, path: str, tip: str, renames: tree.Renames, range: Option<LineRange>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
     let versions = history.follow(mut r, tip, path, renames)?
     let .Text(data) = patch.contents(mut r, versions[0].change.after())? else { fail repo.Fault.NotText(path.clone()) }
-    let text = lines.Text.of(data.clone())
+    let text = lines.Text.of(data)
     let out: Vec<u8> = []
     if range is .None && text.len() == 0 { return out }
     let first = if range is .Some(chosen) { chosen.first } else { 1 }

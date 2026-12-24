@@ -25,12 +25,12 @@ The columns are the commit, the line in that commit, the line today, the name th
 
 ```
 $ gauge follow src/gauge.blood
-eaadfa32  2024-01-07  M     src/gauge.blood  Report dry days
-a79dd25f  2024-01-06  M     src/gauge.blood  Round to the nearest millimeter
-4c8d8945  2024-01-05  M     src/gauge.blood  Make the gauge executable
-1c211563  2024-01-04  R085  src/rain.blood   src/gauge.blood	Rename the gauge and count light rain
-4d0dbda0  2024-01-03  R100  station.blood    src/rain.blood	Put readings in src
-f23f03ff  2024-01-01  A     station.blood    Classify rain by depth
+eaadfa32  2024-01-07  M     src/gauge.blood                   Report dry days
+a79dd25f  2024-01-06  M     src/gauge.blood                   Round to the nearest millimeter
+4c8d8945  2024-01-05  M     src/gauge.blood                   Make the gauge executable
+1c211563  2024-01-04  R085  src/rain.blood → src/gauge.blood  Rename the gauge and count light rain
+4d0dbda0  2024-01-03  R100  station.blood → src/rain.blood    Put readings in src
+f23f03ff  2024-01-01  A     station.blood                     Classify rain by depth
 ```
 
 `R085` means renamed, with 85 % of the content kept. To see the same history as a picture, open the file on the [web page](https://onenoted.github.io/blood-lode/), or under Source and History in a [saved page](pages.md).

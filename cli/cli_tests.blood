@@ -49,7 +49,16 @@ test "a terminal gets aligned rows with short names and dates" {
         assert shown("trace side")? == "commit   ${ids.side.short_hex(8)}\nentry    $merge\npending  $merge\npath     ${ids.merge}^2\n"
         assert shown("rev main")? == "${ids.merge}\n" && shown("pickaxe clear --commits")? == "${ids.merge}\n${ids.side}\n"
         assert shown("diff v1 side")?.contains("+++ b/daily notes\t\n") && shown("diff v1 main -f stats")? == "1  0  A  daily notes\n1  0  A  src/rain.blood\n"
+        assert shown("walk v1...side")? == ">${ids.side.short_hex(8)} $base  2024-01-04  Add notes\n"
+        assert shown("tags")?.lines()[0] == "light  ${ids.side.short_hex(8)}  commit  lightweight  -"
     }
+}
+
+test "a terminal shows both names of a renamed file in one column" {
+    let id = "5746e48db08c63eb074b7589a10ad9c958087df1"
+    let rows = "$id\t0\tR085\told\tnew name\tMove\n$id\t0\tA\told\tAdd\ttab\n"
+    assert aligned(rows, [.Id, .Time, .Word, .Paths, .Word]) == "5746e48d  1970-01-01  R085  old → new name  Move\n5746e48d  1970-01-01  A     old             Add\ttab\n"
+    assert aligned("1\t0\tR100\ta\tb\n10\t0\tM\tc\n", columns_of(.Stats)) == "1   0  R100  a → b\n10  0  M     c\n"
 }
 
 test "commits are named by tags and releases" {
@@ -83,7 +92,7 @@ test "files are listed, printed, searched and attributed" {
 
 test "versions and the index are compared in every format" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
-        let ids = station()?
+        let _ = station()?
         assert shown("diff v1 main -f names")? == "A\tdaily notes\nA\tsrc/rain.blood\n" && shown("diff v1 main src/ -f stats")? == "1\t0\tA\tsrc/rain.blood\n"
         assert shown("diff v1 main -f symbols")? == "A\tfn\tread\t-\t0\tsrc/rain.blood\t1\n" && shown("diff - v1 -f names")? == "A\tREADME\n"
         assert shown("diff v1 side")?.contains("+++ b/daily notes\t\n") && shown("diff v1 side -f words")? == "A daily notes\n+:1  clear\n"
@@ -95,7 +104,6 @@ test "versions and the index are compared in every format" {
         assert shown("staged")? == "D\tsrc/rain.blood\nU\tdaily notes\n"
         assert shown("staged -f patch")? == "1 lode: daily notes has a merge conflict, look at it with index --unmerged\n"
         assert shown("cat :3:daily")? == "1 lode: there is no daily in this version\n"
-        assert ids.base != ids.side
     }
 }
 
@@ -114,6 +122,8 @@ test "mistakes are named and set the status" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let _ = station()?
         assert shown("log nope")? == "1 lode: no branch, tag or commit is called nope\n"
+        assert shown("log v1..main")? == "1 lode: cannot read the revision v1..main: one commit is needed here, only walk, graph and pickaxe take a range\n"
+        assert shown("explore -o /no/page.html")?.starts_with("1 lode: /no/page.html: ")
         assert shown("cat main:nope")? == "1 lode: there is no nope in this version\n" && shown("blame src")? == "1 lode: src is not a text file\n"
         for line in ["diff v1 main nope", "grep x --path nope", "symbols main nope"] { assert shown(line)? == "1 lode: there is no nope in this version\n" }
         assert shown("diff v1 main src -f names")? == "A\tsrc/rain.blood\n" && shown("explore --json -n 0")?.contains("\"releases\":[{")

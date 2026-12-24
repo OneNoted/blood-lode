@@ -1,7 +1,7 @@
 namespace lode
 
 @derive(Copy)
-pub enum Column { Word, Id, Time }
+pub enum Column { Word, Id, Ids, Time, Paths }
 
 pub fn show(rows: Vec<u8>, columns: Vec<Column>) needs { std.sys.Stdio } fails { repo.Fault } {
     let is_table = std.sys.Stdio.is_tty(1) && !columns.is_empty()
@@ -13,12 +13,13 @@ pub fn aligned(text: str, columns: Vec<Column>) -> str {
     let widths = std.text.column_widths([row[..row.len() - 1].to_vec() for row in rows])
     let out = ""
     for row in rows {
-        for i in 0..row.len() {
-            if i + 1 == row.len() { out.push(row[i]) } else {
-                out.push_pad_end(row[i], widths[i], std.text.Char(' '))
-                out.push("  ")
-            }
+        let line = ""
+        for i in 0..row.len() - 1 {
+            line.push_pad_end(row[i], widths[i], std.text.Char(' '))
+            line.push("  ")
         }
+        let end = row[row.len() - 1]
+        out.push(if end.is_empty() { std.text.trim_end(line) } else { "$line$end" })
         out.push("\n")
     }
     out
@@ -28,18 +29,34 @@ priv fn cells(line: str, columns: Vec<Column>) -> Vec<str> {
     let row: Vec<str> = []
     let rest = line.clone()
     while row.len() + 1 < columns.len() {
+        let column = columns[row.len()]
+        if column is .Paths && row[row.len() - 1].starts_with("R") { rest = with_arrow(rest) }
         let parts = rest.split_once("\t") ?? break
-        row.push(readable(parts.before, columns[row.len()]))
+        row.push(readable(parts.before, column))
         rest = parts.after.clone()
     }
     row.push(if row.is_empty() { rest } else { readable(rest, columns[row.len()]) })
     row
 }
 
+priv fn with_arrow(paths: str) -> str {
+    let parts = paths.split_once("\t") ?? return paths.clone()
+    "${parts.before} → ${parts.after}"
+}
+
+priv fn short(name: str) -> str {
+    let marked = name.starts_with("<") || name.starts_with(">")
+    let from: u64 = if marked { 1 } else { 0 }
+    let .Some(id) = git.Oid.try_from_hex(name[from..]) else { return name.clone() }
+    "${name[..from]}${id.short_hex(8)}"
+}
+
 priv fn readable(cell: str, column: Column) -> str {
     match column {
         .Word => cell.clone(),
-        .Id => if git.Oid.try_from_hex(cell) is .Some(id) { id.short_hex(8) } else { cell.clone() },
+        .Paths => with_arrow(cell),
+        .Id => short(cell),
+        .Ids => std.text.join([short(name) for name in cell.split(" ")], " "),
         .Time => {
             let seconds: Option<i64> = try std.num.parse_i64(cell)
             if seconds is .Some(known) { report.day(known) } else { cell.clone() }
@@ -49,7 +66,7 @@ priv fn readable(cell: str, column: Column) -> str {
 
 pub fn columns_of(format: patch.Format) -> Vec<Column> {
     match format {
-        .Stats => [.Word, .Word, .Word, .Word],
+        .Stats => [.Word, .Word, .Word, .Paths],
         .Symbols => [.Word, .Word, .Word, .Word, .Word, .Word, .Word],
         .Patch | .Words | .Names | .Raw => [],
     }

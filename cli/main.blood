@@ -28,7 +28,7 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
         .Changelog { start, window, extent, out } => save(report.explore(mut r, start.rev, request(r, extent, window.releases)?)?, .Markdown, out.output)?,
 
         .Log { start, rows } => show(log(mut r, start.rev, rows.max_count)?, [.Id, .Time, .Word])?,
-        .Walk { span, rows } => print(walk(span.window(mut r)?, rows.max_count))?,
+        .Walk { span, rows } => show(walk(span.window(mut r)?, rows.max_count), [.Ids, .Time, .Word])?,
         .Graph { span, rows } => show(graph(mut r, span, rows.max_count)?, [.Word, .Word, .Word, .Word])?,
         .Releases { start } => show(releases(history.timeline(mut r, start.rev)?), [.Id, .Id, .Time, .Word, .Word])?,
         .Trace { commit, tip, json } => show(trace(mut r, commit, tip, json)?, [.Word, .Id, .Word])?,
@@ -52,9 +52,9 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
             let path = inside(versions.path)?
             if !path.is_empty() { tree.check(mut r, [old, new], path)? }
             let changes = tree.compare(mut r, old, new, "")?
-            show(changed(mut r, changes, path, style.format, style.renames.renames, style.zero.ending())?, columns_of(style.format))?
+            show(changed(mut r, move changes, path, style.format, style.renames.renames, style.zero.ending())?, columns_of(style.format))?
         },
-        .Follow { path, start, renames } => show(follow(history.follow(mut r, start.rev, path, renames.renames)?), [.Id, .Time, .Word, .Word, .Word])?,
+        .Follow { path, start, renames } => show(follow(history.follow(mut r, start.rev, path, renames.renames)?), [.Id, .Time, .Word, .Paths, .Word])?,
         .Blame { path, start, renames, lines } => show(blame(mut r, path, start.rev, renames.renames, lines)?, [.Id, .Word, .Word, .Word, .Word])?,
         .Grep { text, start, count, files } => {
             let root = r.root(r.resolve(start.rev)?)?
