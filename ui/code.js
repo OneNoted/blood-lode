@@ -53,11 +53,12 @@ function sourceTools(file) {
 function strataPicture(versions) {
   const names="http://www.w3.org/2000/svg"
   const picture=document.createElementNS(names,"svg")
-  const width=1000,height=240,step=width/versions.length
-  const scale=Math.min(12,height/Math.max(1,...versions.map(version=>version.size)))
+  const first=Math.max(0,versions.length-400),shown=versions.slice(first)
+  const width=1000,height=240,step=width/shown.length
+  const scale=Math.min(12,height/Math.max(1,...shown.map(version=>version.size)))
   const layers=new Map()
-  versions.forEach((version,i)=>{
-    const older=versions[i-1]??NOTHING_YET
+  shown.forEach((version,i)=>{
+    const older=versions[first+i-1]??NOTHING_YET
     const x=i*step,bend=x+Math.min(step,60),middle=(x+bend)/2
     const before=line=>(height-(older.size-line)*scale).toFixed(1),after=line=>(height-(version.size-line)*scale).toFixed(1)
     for (const {born,a,b} of strataBetween(older,version)) {

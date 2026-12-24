@@ -44,7 +44,7 @@ test "text in a page cannot end its data block" {
 test "the program carries the page that is in ui/" {
     provide { std.sys.SystemFs } {
         let script = ""
-        for name in ["base", "history", "code", "app"] { script.push(std.sys.Fs.read_text("ui/$name.js")?) }
+        for name in ["base", "strata", "history", "code", "app"] { script.push(std.sys.Fs.read_text("ui/$name.js")?) }
         assert PAGE == std.sys.Fs.read_text("ui/page.html")? && STYLE == std.sys.Fs.read_text("ui/style.css")? && SCRIPT == script
     }
 }
