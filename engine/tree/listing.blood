@@ -1,0 +1,47 @@
+namespace tree
+
+pub fn find(mut r: repo.Repository, root: git.Oid, path: str) -> Option<Entry> needs { std.sys.Fs } fails { repo.Fault } {
+    let found = Entry { mode: .Folder, id: root, path: "" }
+    if path.is_empty() { return .Some(found) }
+    if !is_path(path) { fail repo.Fault.BadPath(path.clone()) }
+    for name in path.split("/") {
+        if !(found.mode is .Folder) { return .None }
+        let entries = r.folder(found.id)?
+        let .Some(at) = entries.find_index { entry => entry.path == name } else { return .None }
+        found = Entry { path: joined(found.path, name), mode: entries[at].mode, id: entries[at].id }
+    }
+    .Some(found)
+}
+
+pub fn get(mut r: repo.Repository, root: git.Oid, path: str) -> Entry needs { std.sys.Fs } fails { repo.Fault } {
+    find(mut r, root, path)? ?? fail repo.Fault.NoPath(path.clone())
+}
+
+pub fn list(mut r: repo.Repository, root: git.Oid, path: str) -> Vec<Entry> needs { std.sys.Fs } fails { repo.Fault } {
+    let files: Vec<Entry> = []
+    let waiting: Vec<Entry> = []
+    if find(mut r, root, path)? is .Some(start) { waiting.push(start) }
+    while (try waiting.pop()).ok() is .Some(entry) {
+        if !(entry.mode is .Folder) {
+            files.push(entry)
+            if files.len() > repo.MAX_FILES { fail repo.Fault.TooMuch(.Files) }
+            continue
+        }
+        push_children(mut r, entry, mut waiting)?
+    }
+    files
+}
+
+priv fn push_children(mut r: repo.Repository, folder: Entry, mut waiting: Vec<Entry>) needs { std.sys.Fs } fails { repo.Fault } {
+    check_depth(folder.path)?
+    let children = r.folder(folder.id)?
+    if waiting.len() + children.len() > repo.MAX_FILES { fail repo.Fault.TooMuch(.Files) }
+    children.reverse()
+    for child in children { waiting.push(Entry { path: joined(folder.path, child.path), mode: child.mode, id: child.id }) }
+}
+
+priv fn check_depth(path: str) fails { repo.Fault } {
+    if std.bytes.count_byte(path, '/') > repo.MAX_DEPTH { fail repo.Fault.TooMuch(.Depth) }
+}
+
+priv fn joined(folder: str, name: str) -> str { if folder.is_empty() { name.clone() } else { "$folder/$name" } }

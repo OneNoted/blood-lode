@@ -1,0 +1,89 @@
+namespace history
+
+pub struct Version {
+    pub commit: Commit
+    pub change: tree.Change
+    pub at_cut: bool
+}
+
+@derive(Copy)
+pub struct Origin { pub version: u64, pub line: u64 }
+
+priv const MAX_RENAME_PAIRS: u64 = 1_000_000
+
+pub fn Version.code(version: Version) -> str { if version.at_cut { "B" } else { version.change.code() } }
+
+pub fn follow(mut r: repo.Repository, tip: str, path: str, renames: tree.Renames) -> Vec<Version> needs { std.sys.Fs } fails { repo.Fault } {
+    let commit = r.commit(r.resolve(tip)?)?
+    let file = tree.get(mut r, commit.tree, path)?
+    if file.mode is .Folder { fail repo.Fault.NotText(path.clone()) }
+    let versions: Vec<Version> = []
+    for _ in 0..repo.MAX_COMMITS {
+        if commit.parents.is_empty() {
+            let at_cut = r.is_cut(commit.id)
+            versions.push(Version { commit, change: .Added(file), at_cut })
+            return versions
+        }
+        let parent = r.commit(commit.parents[0])?
+        let found: Option<tree.Change> = if parent.tree == commit.tree { .None } else { step(mut r, parent.tree, commit.tree, file, renames)? }
+        if found is .Some(change) {
+            let older = change.origin()
+            versions.push(Version { commit, change, at_cut: false })
+            file = older ?? return versions
+        }
+        commit = parent
+    }
+    fail repo.Fault.TooMuch(.Commits)
+}
+
+priv fn step(mut r: repo.Repository, old: git.Oid, new: git.Oid, file: tree.Entry, renames: tree.Renames) -> Option<tree.Change> needs { std.sys.Fs } fails { repo.Fault } {
+    let before = tree.find(mut r, old, file.path)?
+    if before is .Some(entry) && !(entry.mode is .Folder) { return tree.between(before, .Some(file.clone())) }
+    let changes = tree.compare(mut r, .Some(old), .Some(new), "")?
+    for change in tree.find_renames(mut r, changes, renames, MAX_RENAME_PAIRS)? {
+        if change.after() is .Some(entry) && entry.path == file.path { return .Some(change.clone()) }
+    }
+    .Some(.Added(file.clone()))
+}
+
+@derive(Copy)
+priv struct Pending { slot: u64, line: u64 }
+
+pub fn blame(mut r: repo.Repository, versions: Vec<Version>, newest: lines.Text, first: u64, last: u64) -> Vec<Origin> needs { std.sys.Fs } fails { repo.Fault } {
+    if first == 0 || last < first || last > newest.len() { fail repo.Fault.BadLines { first, last, count: newest.len() } }
+    let origins = [Origin { version: 0, line: line - 1 } for line in first..=last]
+    let open = [Pending { slot, line: first - 1 + slot } for slot in 0..origins.len()]
+    let recent = newest.data.clone()
+    for at in 0..versions.len() {
+        let older = versions[at].change.origin()
+        let data = if older is .Some(entry) { r.contents(entry.id, .Blob)? } else { [] }
+        if older is .None || lines.is_binary(data) {
+            for pending in open { origins[pending.slot] = Origin { version: at, line: pending.line } }
+            break
+        }
+        open = carried(open, lines.compare(data, recent), at, mut origins)
+        if open.is_empty() { break }
+        recent = data
+    }
+    origins
+}
+
+priv fn carried(open: Vec<Pending>, spans: Vec<lines.Span>, version: u64, mut origins: Vec<Origin>) -> Vec<Pending> {
+    let left: Vec<Pending> = []
+    let next: u64 = 0
+    let old: u64 = 0
+    let new: u64 = 0
+    for pending in open {
+        while next < spans.len() && spans[next].b + spans[next].add <= pending.line {
+            old = spans[next].a + spans[next].drop
+            new = spans[next].b + spans[next].add
+            next += 1
+        }
+        if next < spans.len() && pending.line >= spans[next].b {
+            origins[pending.slot] = Origin { version, line: pending.line }
+        } else {
+            left.push(Pending { slot: pending.slot, line: old + pending.line - new })
+        }
+    }
+    left
+}

@@ -1,0 +1,96 @@
+namespace history
+
+pub const MAX_LANES: u64 = 64
+
+@derive(std.Json)
+pub struct Diagram {
+    pub rows: Vec<Row>
+    pub width: u64
+}
+
+@derive(std.Json)
+pub struct Row {
+    pub lane: u64
+    pub incoming: bool
+    pub passing: Vec<u64>
+    pub edges: Vec<Edge>
+}
+
+@derive(Copy, std.Json)
+pub struct Edge {
+    pub lane: u64
+    pub target: Option<u64>
+    pub joins: bool
+}
+
+pub fn Graph.diagram(graph: Graph, shown: [u64]) -> Option<Diagram> {
+    let row_of: Map<u64, u64> = Map.new()
+    for row in 0..shown.len() { row_of.insert(shown[row], row) }
+    let lanes: Vec<Option<u64>> = []
+    let rows: Vec<Row> = []
+    for at in shown {
+        if graph.parents(at).len() > MAX_LANES { return .None }
+        rows.push(next_row(graph.parents(at), at, row_of, mut lanes))
+        if lanes.len() > MAX_LANES { return .None }
+    }
+    .Some(Diagram { rows, width: lanes.len() })
+}
+
+priv fn next_row(parents: [u64], at: u64, row_of: Map<u64, u64>, mut lanes: Vec<Option<u64>>) -> Row {
+    let waiting = lanes.find_index { lane => lane == Option<u64>.Some(at) }
+    let lane = waiting ?? free_lane(mut lanes)
+    lanes[lane] = .None
+    let passing = [i for i in 0..lanes.len() if lanes[i] is .Some(_)]
+    let edges: Vec<Edge> = []
+    let ends_here: Vec<u64> = []
+    for parent in parents {
+        let target = row_of.get_cloned(parent)
+        let joined = lanes.find_index { lane => lane == Option<u64>.Some(parent) }
+        let to = joined ?? if edges.is_empty() { lane } else { free_lane(mut lanes) }
+        if joined is .None {
+            lanes[to] = .Some(parent)
+            if target is .None { ends_here.push(to) }
+        }
+        edges.push(Edge { lane: to, target, joins: joined is .Some(_) })
+    }
+    for end in ends_here { lanes[end] = .None }
+    Row { lane, incoming: waiting is .Some(_), passing, edges }
+}
+
+priv fn free_lane(mut lanes: Vec<Option<u64>>) -> u64 {
+    if lanes.find_index({ lane => lane is .None }) is .Some(free) { return free }
+    lanes.push(.None)
+    lanes.len() - 1
+}
+
+pub fn Row.dots(row: Row, width: u64) -> str {
+    let cells: Vec<str> = Vec.filled(width, " ")
+    for lane in row.passing { cells[lane] = "│" }
+    cells[row.lane] = if row.edges.len() > 1 { "◆" } else { "●" }
+    std.text.join(cells, " ")
+}
+
+priv const UP: u64 = 1
+priv const RIGHT: u64 = 2
+priv const DOWN: u64 = 4
+priv const LEFT: u64 = 8
+priv const CUT: u64 = 16
+priv const STROKES: [str; 16] = [" ", "╵", "╶", "╰", "╷", "│", "╭", "├", "╴", "╯", "─", "┴", "╮", "┤", "┬", "┼"]
+
+pub fn Row.links(row: Row, width: u64) -> str {
+    let straight = row.edges.len() == 1 && row.edges[0].lane == row.lane && row.edges[0].target is .Some(_)
+    if row.edges.is_empty() || straight { return "" }
+    let cells: Vec<u64> = Vec.filled(width * 2 - 1, 0)
+    for lane in row.passing { cells[lane * 2] = UP | DOWN }
+    let from = row.lane * 2
+    cells[from] |= UP
+    for edge in row.edges {
+        let to = edge.lane * 2
+        for i in std.num.min(from, to)..std.num.max(from, to) {
+            cells[i] |= RIGHT
+            cells[i + 1] |= LEFT
+        }
+        cells[to] |= if edge.target is .None { CUT } else { DOWN }
+    }
+    std.text.trim_end(std.text.join([if cell >= CUT { "┆" } else { STROKES[cell].clone() } for cell in cells], ""))
+}

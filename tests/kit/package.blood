@@ -1,0 +1,4 @@
+Package {
+    name: "lode.kit"
+    deps: [Dep { name: "git", source: .Blood, caps: [.Env, .Fs] }]
+}

@@ -1,0 +1,102 @@
+namespace history
+
+pub struct Graph {
+    pub commits: Vec<Commit>
+    priv places: Map<git.Oid, u64>
+    priv links: Vec<u64>
+    priv starts: Vec<u64>
+}
+
+@derive(Copy, Eq)
+priv struct Ready { time: i64, id: git.Oid, at: u64 }
+
+impl std.Ord for Ready {
+    fn cmp(a: Ready, b: Ready) -> Ordering {
+        match a.time.cmp(b.time) {
+            .Equal => git.Oid.cmp(b.id, a.id),
+            other => other,
+        }
+    }
+    fn unordered(_x: Ready) -> bool { false }
+}
+
+pub fn Graph.len(graph: Graph) -> u64 { graph.commits.len() }
+
+pub fn Graph.place(graph: Graph, id: git.Oid) -> Option<u64> { graph.places.get_cloned(id) }
+
+pub fn Graph.parents(graph: Graph, at: u64) -> [u64] from { graph } { graph.links[graph.starts[at]..graph.starts[at + 1]] }
+
+pub fn Graph.first_parent(graph: Graph, at: u64) -> Option<u64> {
+    let parents = graph.parents(at)
+    if parents.is_empty() { .None } else { .Some(parents[0]) }
+}
+
+pub fn load(mut r: repo.Repository, tips: Vec<git.Oid>) -> Graph needs { std.sys.Fs } fails { repo.Fault } {
+    let commits: Vec<Commit> = []
+    let seen: Set<git.Oid> = Set.new()
+    let waiting: Vec<git.Oid> = [tip for tip in tips if seen.insert(tip)]
+    while commits.len() < waiting.len() {
+        if waiting.len() > repo.MAX_COMMITS { fail repo.Fault.TooMuch(.Commits) }
+        let commit = r.commit(waiting[commits.len()])?
+        for parent in commit.parents { if seen.insert(parent) { waiting.push(parent) } }
+        commits.push(commit)
+    }
+    arrange(move commits)?
+}
+
+pub fn arrange(move commits: Vec<Commit>) -> Graph fails { repo.Fault } {
+    let found: Map<git.Oid, u64> = Map.new()
+    for i in 0..commits.len() { found.insert(commits[i].id, i) }
+    let children: Vec<u64> = Vec.filled(commits.len(), 0)
+    for commit in commits {
+        for parent in commit.parents { children[found.get_cloned(parent) ?? fail repo.Fault.Missing(parent)] += 1 }
+    }
+    let ready: std.BinaryHeap<Ready> = std.BinaryHeap.new()
+    for i in 0..commits.len() { if children[i] == 0 { ready.push(Ready { time: commits[i].time, id: commits[i].id, at: i }) } }
+    let rank: Vec<u64> = Vec.filled(commits.len(), 0)
+    let placed: u64 = 0
+    while ready.pop() is .Some(next) {
+        rank[next.at] = placed
+        placed += 1
+        for parent in commits[next.at].parents {
+            let at = found.get_cloned(parent) ?? continue
+            children[at] -= 1
+            if children[at] == 0 { ready.push(Ready { time: commits[at].time, id: parent, at }) }
+        }
+    }
+    if placed != commits.len() { fail repo.Fault.Damaged { what: "the history", why: "a commit is its own ancestor" } }
+    for i in 0..commits.len() {
+        while rank[i] != i {
+            let to = rank[i]
+            commits.swap(i, to)
+            rank.swap(i, to)
+        }
+    }
+    linked(move commits)
+}
+
+priv fn linked(move commits: Vec<Commit>) -> Graph {
+    let places: Map<git.Oid, u64> = Map.new()
+    for i in 0..commits.len() { places.insert(commits[i].id, i) }
+    let links: Vec<u64> = []
+    let starts: Vec<u64> = [0]
+    for commit in commits {
+        for parent in commit.parents { if places.get_cloned(parent) is .Some(at) { links.push(at) } }
+        starts.push(links.len())
+    }
+    Graph { commits, places, links, starts }
+}
+
+pub fn Graph.leads_to(graph: Graph, target: u64, first_parent: bool) -> Vec<bool> {
+    let known = Vec.filled(graph.len(), false)
+    known[target] = true
+    let at = target
+    while at > 0 {
+        at -= 1
+        for parent in graph.parents(at) {
+            if known[parent] { known[at] = true }
+            if first_parent { break }
+        }
+    }
+    known
+}

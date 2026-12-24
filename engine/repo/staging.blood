@@ -1,0 +1,61 @@
+namespace repo
+
+pub struct Staging { pub entries: Vec<Staged> }
+
+pub struct Staged {
+    pub file: tree.Entry
+    pub stage: u64
+    pub unchanged: bool
+    pub skipped: bool
+    pub planned: bool
+}
+
+priv const ASSUME_VALID: u16 = 0x8000
+
+pub fn Repository.staged(r: Repository) -> Staging needs { std.sys.Fs } fails { Fault } {
+    let options = git.index.Options { object: r.format, ..git.index.Options.all_with_oids() }
+    let index = git.index.read_with(r.place.git_dir, options) catch {
+        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        git.index.Error.UnsupportedExtension { .. } => fail Fault.Unsupported("a split or sparse index"),
+        git.index.Error.UnsupportedVersion { version } => fail Fault.Unsupported("index version $version"),
+        error => fail Fault.Damaged { what: "the index", why: std.text.show(error) },
+    }
+    let entries: Vec<Staged> = []
+    for i in 0..index.len() {
+        let .Some(entry) = index.entry(i) else { break }
+        let .Some(id) = index.entry_oid(i) else { break }
+        let path = std.bytes.to_str(entry.path(index)) catch { _ => fail Fault.Unsupported("a file name that is not UTF-8") }
+        let .Some(mode) = tree.Mode.from_bits(entry.mode) else { fail Fault.Damaged { what: "the index", why: "${tree.quoted(path)} has an unknown file mode" } }
+        entries.push(Staged {
+            file: tree.Entry { mode, id, path },
+            stage: entry.stage.to_u64(),
+            unchanged: entry.flags & ASSUME_VALID != 0,
+            skipped: entry.skip_worktree(),
+            planned: entry.intent_to_add(),
+        })
+    }
+    Staging { entries }
+}
+
+pub fn Staging.at(staging: Staging, path: str, stage: u64) -> tree.Entry fails { Fault } {
+    if !tree.is_path(path) { fail Fault.BadPath(path.clone()) }
+    for entry in staging.entries {
+        if entry.stage == stage && entry.file.path == path { return entry.file.clone() }
+    }
+    fail Fault.NoPath(path.clone())
+}
+
+pub fn Staging.conflicts(staging: Staging) -> Vec<str> {
+    let paths: Vec<str> = []
+    for entry in staging.entries {
+        if entry.stage > 0 && (paths.is_empty() || paths[paths.len() - 1] != entry.file.path) { paths.push(entry.file.path.clone()) }
+    }
+    paths
+}
+
+pub fn Staging.compare(staging: Staging, old: Vec<tree.Entry>) -> Vec<tree.Change> {
+    let conflicts: Set<str> = Set.new()
+    for path in move staging.conflicts() { conflicts.insert(path) }
+    let new = [entry.file.clone() for entry in staging.entries if entry.stage == 0 && !entry.planned]
+    tree.changes_between([file.clone() for file in old if !conflicts.contains(file.path)], new)
+}

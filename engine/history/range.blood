@@ -1,0 +1,123 @@
+namespace history
+
+@derive(Copy, Eq)
+pub enum Side { Neither, Left, Right, Both }
+
+pub struct Split {
+    pub sides: Vec<Side>
+    pub left: u64
+    pub right: u64
+    pub shared: u64
+    pub bases: Vec<u64>
+}
+
+pub enum Range {
+    Everything
+    From { tip: str }
+    Since { old: str, new: str }
+    Either { left: str, right: str }
+}
+
+pub struct Window {
+    pub graph: Graph
+    priv split: Option<Split>
+    priv two_sided: bool
+}
+
+pub fn Side.with(a: Side, b: Side) -> Side {
+    if a is .Neither || a == b { b } else if b is .Neither { a } else { .Both }
+}
+
+pub fn Graph.split(graph: Graph, left: u64, right: u64) -> Split {
+    let sides: Vec<Side> = Vec.filled(graph.len(), .Neither)
+    let below = Vec.filled(graph.len(), false)
+    sides[left] = .Left
+    sides[right] = sides[right].with(.Right)
+    let split = Split { sides: [], left: 0, right: 0, shared: 0, bases: [] }
+    for at in 0..graph.len() {
+        let side = sides[at]
+        match side {
+            .Neither => continue,
+            .Left => split.left += 1,
+            .Right => split.right += 1,
+            .Both => {
+                split.shared += 1
+                if !below[at] { split.bases.push(at) }
+            },
+        }
+        for parent in graph.parents(at) {
+            sides[parent] = sides[parent].with(side)
+            if side is .Both { below[parent] = true }
+        }
+    }
+    split.sides = sides
+    split
+}
+
+pub fn Range.parse(text: str) -> Range fails { repo.Fault } {
+    let dots = if text.contains("...") { "..." } else { ".." }
+    let ends = text.split_once(dots) ?? return .From(text.clone())
+    if ends.after.contains("..") || ends.after.starts_with(".") {
+        fail repo.Fault.BadRevision { text: text.clone(), why: "a range has two ends with two or three dots between them" }
+    }
+    let first = if ends.before.is_empty() { "HEAD" } else { ends.before }
+    let second = if ends.after.is_empty() { "HEAD" } else { ends.after }
+    if dots == "..." { .Either { left: first, right: second } } else { .Since { old: first, new: second } }
+}
+
+pub fn Range.window(range: Range, mut r: repo.Repository) -> Window needs { std.sys.Fs } fails { repo.Fault } {
+    match range {
+        .Everything => Window { graph: load(mut r, every_tip(mut r)?)?, split: .None, two_sided: false },
+        .From { tip } => Window { graph: from(mut r, tip)?, split: .None, two_sided: false },
+        .Since { old, new } => {
+            let (graph, split) = two_tips(mut r, old, new)?
+            Window { graph, split: .Some(split), two_sided: false }
+        },
+        .Either { left, right } => {
+            let (graph, split) = two_tips(mut r, left, right)?
+            Window { graph, split: .Some(split), two_sided: true }
+        },
+    }
+}
+
+pub fn from(mut r: repo.Repository, tip: str) -> Graph needs { std.sys.Fs } fails { repo.Fault } {
+    let id = r.resolve(tip)?
+    load(mut r, [r.commit(id)?.id])?
+}
+
+pub fn two_tips(mut r: repo.Repository, left: str, right: str) -> (Graph, Split) needs { std.sys.Fs } fails { repo.Fault } {
+    let first = r.commit(r.resolve(left)?)?.id
+    let second = r.commit(r.resolve(right)?)?.id
+    let graph = load(mut r, [first, second])?
+    let split = graph.split(graph.place(first) ?? 0, graph.place(second) ?? 0)
+    (graph, split)
+}
+
+priv fn every_tip(mut r: repo.Repository) -> Vec<git.Oid> needs { std.sys.Fs } fails { repo.Fault } {
+    let tips: Vec<git.Oid> = []
+    for name in r.names()?.all {
+        let peeled = r.peel(name.id)?
+        if peeled.object.kind == .Commit { tips.push(peeled.id) }
+    }
+    tips
+}
+
+pub fn Window.shows(window: Window, at: u64) -> bool {
+    let .Some(split) = window.split else { return true }
+    split.sides[at] is .Right || window.two_sided && split.sides[at] is .Left
+}
+
+pub fn Window.mark(window: Window, at: u64) -> str {
+    if !window.two_sided { return "" }
+    let .Some(split) = window.split else { return "" }
+    if split.sides[at] is .Left { "<" } else { ">" }
+}
+
+pub fn Window.rows(window: Window, most: u64) -> Vec<u64> {
+    let rows: Vec<u64> = []
+    for at in 0..window.graph.len() {
+        if rows.len() == most { break }
+        if window.shows(at) { rows.push(at) }
+    }
+    rows
+}

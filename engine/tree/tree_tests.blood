@@ -1,0 +1,159 @@
+namespace tree
+
+priv fn id(name: str) -> git.Oid { git.Oid.hash_object(.Sha1, .Blob, name) }
+
+priv fn file(path: str, content: str) -> Entry { Entry { mode: .File, id: id(content), path: path.clone() } }
+
+priv fn codes(changes: Vec<Change>) -> str { std.text.join(["${change.code()} ${change.path()}" for change in changes], ", ") }
+
+priv fn raw(entries: Vec<(str, str)>) -> Vec<u8> {
+    let data: Vec<u8> = []
+    for (mode, name) in entries { kit.push_entry(mut data, mode, name, id(name)) }
+    data
+}
+
+priv fn why(data: Vec<u8>) -> str { try { let _ = parse(.Sha1, data)?; "sound" } catch { flaw => flaw.what } }
+
+test "trees keep every mode and names with spaces and tabs" {
+    let entries = parse(.Sha1, raw([("100755", "collect"), ("100644", "daily notes"), ("120000", "now"), ("100664", "old"), ("40000", "src"), ("160000", "sub\tmodule")]))?
+    assert [entry.mode.octal() for entry in entries] == ["100755", "100644", "120000", "100664", "040000", "160000"]
+    assert entries[1].path == "daily notes" && entries[5].mode.object() == .Commit && entries[3].mode.in_diffs() == .File
+}
+
+test "malformed trees are refused, unsorted ones are put in order" {
+    assert why(raw([("100640", "a")])) == "it has an unknown file mode"
+    assert why(raw([("100644", "a"), ("40000", "a")])) == "it names a file twice"
+    for name in ["", ".", "..", "a/b"] { assert why(raw([("100644", name.clone())])) == "it has an impossible file name" }
+    let whole = raw([("100644", "name")])
+    for end in 1..whole.len() { assert why(whole[..end].to_vec()) == "it breaks off" }
+    let latin = std.bytes.of_str("100644 ")
+    latin.push(0xe9)
+    latin.push_bytes(whole[11..])
+    assert why(latin) == "it has a file name that is not UTF-8"
+    let sorted = parse(.Sha1, raw([("40000", "b"), ("100644", "b.txt"), ("100644", "a")]))?
+    assert [entry.path.clone() for entry in sorted] == ["a", "b.txt", "b"]
+}
+
+test "names are quoted like Git does it" {
+    assert quoted("a b") == "a b" && quoted("tab\there") == "\"tab\\there\""
+    assert quoted("récolte") == "\"r\\303\\251colte\"" && quoted("a\"\\") == "\"a\\\"\\\\\""
+    assert quoted("\u{7}\u{1}") == "\"\\a\\001\""
+}
+
+test "paths stay inside the tree" {
+    for path in ["", "/a", "a/", "a//b", "../a", "a/./b"] { assert !is_path(path) }
+    assert is_path("a b/ü") && is_inside("src/a", "src") && !is_inside("srcs/a", "src") && is_inside("x", "")
+}
+
+test "comparing pairs files by path and tells how they changed" {
+    let old: Vec<Entry> = [file("gone", "1"), file("kept", "1"), Entry { mode: .Link, ..file("link", "1") }, file("text", "1"), file("tool", "1")]
+    let new: Vec<Entry> = [file("fresh", "1"), file("kept", "1"), file("link", "1"), file("text", "2"), Entry { mode: .Program, ..file("tool", "1") }]
+    assert codes(changes_between(old, new)) == "A fresh, D gone, T link, M text, M tool"
+    let shared = Entry { mode: .GroupFile, ..file("kept", "1") }
+    assert changes_between([shared], [file("kept", "1")]).is_empty()
+}
+
+test "a folder that replaces a file is listed file by file" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let old = box.tree([.Text { path: "a", text: "1" }, .Text { path: "a-b", text: "1" }, .Text { path: "same/deep/x", text: "1" }, .Text { path: "z/y", text: "1" }])?
+        let new = box.tree([.Text { path: "a/one", text: "1" }, .Text { path: "a-b", text: "1" }, .Text { path: "same/deep/x", text: "1" }, .Text { path: "z", text: "1" }])?
+        let r = repo.open("/r")?
+        assert codes(compare(mut r, .Some(old), .Some(new), "")?) == "D a, A a/one, A z, D z/y"
+        assert codes(compare(mut r, .Some(new), .Some(old), "a")?) == "A a, D a/one"
+        assert codes(compare(mut r, .None, .Some(new), "same")?) == "A same/deep/x"
+        assert compare(mut r, .Some(old), .Some(new), "same/deep")?.is_empty()
+        assert [entry.path.clone() for entry in list(mut r, old, "")?] == ["a", "a-b", "same/deep/x", "z/y"]
+        assert list(mut r, old, "a/one")?.is_empty() && find(mut r, old, "same/deep/x")? is .Some(_)
+    }
+}
+
+test "a scope reads nothing outside it" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let data: Vec<u8> = []
+        kit.push_entry(mut data, "40000", "far", id("a folder nobody stored"))
+        kit.push_entry(mut data, "40000", "near", box.tree([.Text { path: "x", text: "1" }])?)
+        let root = box.put(.Tree, data)?
+        let r = repo.open("/r")?
+        assert list(mut r, root, "near")?.len() == 1
+        assert (try list(mut r, root, "")) is .Err(.Missing(_))
+    }
+}
+
+test "folders nested without end stop at a limit" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let inner = box.tree([.Text { path: "x", text: "1" }])?
+        for level in 0..30 {
+            let data: Vec<u8> = []
+            for name in ["a", "b", "c", "d", "e", "f", "g", "h"] { kit.push_entry(mut data, "40000", name, inner) }
+            inner = box.put(.Tree, data)?
+        }
+        let r = repo.open("/r")?
+        assert (try list(mut r, inner, "")) is .Err(.TooMuch(.Files))
+        assert compare(mut r, .Some(inner), .Some(inner), "")?.is_empty()
+    }
+}
+
+test "files that only moved are paired, the same name first" {
+    provide { std.sys.MemFs } {
+        let _ = kit.create("/r", .Sha1)?
+        let r = repo.open("/r")?
+        let changes = changes_between([file("a/dry", "x"), file("a/rain", "x"), Entry { mode: .Link, ..file("a/wet", "y") }], [file("b/rain", "x"), file("c/mist", "x"), file("d/wet", "y")])
+        let found = find_renames(mut r, changes, .Exact, MAX_COMPARED)?
+        assert codes(found) == "D a/wet, R100 b/rain, R100 c/mist, A d/wet"
+        let .Renamed { before, .. } = found[1] else { fail repo.Fault.BadTerm }
+        assert before.path == "a/rain"
+        assert find_renames(mut r, changes, .None, MAX_COMPARED)?.len() == changes.len()
+        assert without_moves(changes).len() == 2
+    }
+}
+
+test "edited files are paired by what they still share" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let body = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+        let old = box.tree([.Text { path: "a/gauge", text: body.clone() }, .Text { path: "a/other", text: "nothing alike\n" }])?
+        let new = box.tree([.Text { path: "b/dial", text: "${body}eight\n" }, .Text { path: "b/gauge", text: "${body}nine\n" }, .Text { path: "b/new", text: "quite different\n" }])?
+        let r = repo.open("/r")?
+        let changes = compare(mut r, .Some(old), .Some(new), "")?
+        assert codes(find_renames(mut r, changes, .Similar, MAX_COMPARED)?) == "D a/other, A b/dial, R087 b/gauge, A b/new"
+        assert codes(find_renames(mut r, changes, .Exact, MAX_COMPARED)?) == codes(changes)
+        assert codes(find_renames(mut r, changes, .Similar, 5)?) == codes(changes)
+    }
+}
+
+priv struct Shape { items: std.BTreeMap<str, str> }
+
+priv fn drawn(mut t: std.Tape) -> Shape {
+    let shape = Shape { items: std.BTreeMap.new() }
+    for path in ["a", "a/b", "a/c/d", "a-b", "a.b", "b", "b/x", "c/y", "c/z/w"] {
+        let taken = std.slice.any(shape.items.keys_cloned(), { other => is_inside(other, path) || is_inside(path, other) })
+        if !taken && t.bool() { shape.items.insert(path.clone(), "${t.pick(3)}") }
+    }
+    shape
+}
+
+priv fn stored(box: kit.Sandbox, shape: Shape) -> git.Oid needs { std.sys.Fs } fails { std.sys.IoError } {
+    let items: Vec<kit.Item> = [.Text { path: entry.0.clone(), text: entry.1.clone() } for entry in shape.items.entries_cloned()]
+    box.tree(items)?
+}
+
+test "comparing random trees finds what a comparison of two maps finds" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        verify.property(seed: 31, trials: 150) { mut t =>
+            let old = drawn(mut t)
+            let new = drawn(mut t)
+            let expected: std.BTreeMap<str, str> = std.BTreeMap.new()
+            for (path, text) in old.items.entries_cloned() {
+                if new.items.get_cloned(path) is .Some(other) { if other != text { expected.insert(path.clone(), "M") } } else { expected.insert(path.clone(), "D") }
+            }
+            for path in new.items.keys_cloned() { if !old.items.contains(path) { expected.insert(path.clone(), "A") } }
+            let r = repo.open("/r")?
+            let found = compare(mut r, .Some(stored(box, old)?), .Some(stored(box, new)?), "")?
+            codes(found) == std.text.join(["${entry.1} ${entry.0}" for entry in expected.entries_cloned()], ", ")
+        }
+    }
+}

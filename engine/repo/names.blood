@@ -1,0 +1,112 @@
+namespace repo
+
+pub struct Name { pub full: str, pub id: git.Oid }
+
+pub struct Names { pub all: Vec<Name> }
+
+priv const MAX_LINKS: u64 = 32
+
+pub fn Repository.names(r: Repository) -> Names needs { std.sys.Fs } fails { Fault } {
+    let found = git.refs.list_refs(r.place, "") catch {
+        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        error => fail Fault.Damaged { what: "the list of references", why: explain(error) },
+    }
+    let targets: std.BTreeMap<str, git.refs.RefTarget> = std.BTreeMap.new()
+    for entry in found { targets.insert(entry.name.clone(), entry.target.clone()) }
+    let all: Vec<Name> = []
+    if r.special("HEAD")? is .Some(id) { all.push(Name { full: "HEAD", id }) }
+    for entry in found {
+        if followed(targets, entry.target) is .Some(id) { all.push(Name { full: entry.name.clone(), id }) }
+    }
+    Names { all }
+}
+
+priv fn followed(targets: std.BTreeMap<str, git.refs.RefTarget>, start: git.refs.RefTarget) -> Option<git.Oid> {
+    let at = start.clone()
+    for _ in 0..MAX_LINKS {
+        match at {
+            .Direct { oid } => return .Some(oid),
+            .Symbolic { target } => {
+                let .Some(next) = targets.get_cloned(target) else { return .None }
+                at = next
+            },
+        }
+    }
+    .None
+}
+
+priv fn Repository.special(r: Repository, name: str) -> Option<git.Oid> needs { std.sys.Fs } fails { Fault } {
+    try { .Some(git.refs.resolve_ref_fmt(r.place, r.format, name)?) } catch {
+        git.Error.RefNotFound => .None,
+        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        error => fail Fault.Damaged { what: name.clone(), why: explain(error) },
+    }
+}
+
+pub fn Names.find(names: Names, full: str) -> Option<git.Oid> {
+    for name in names.all { if name.full == full { return .Some(name.id) } }
+    .None
+}
+
+pub fn Names.short(names: Names, word: str) -> Option<git.Oid> fails { Fault } {
+    if names.find(word) is .Some(id) { return .Some(id) }
+    if names.find("refs/$word") is .Some(id) { return .Some(id) }
+    let first: Option<Name> = .None
+    for prefix in ["refs/tags/", "refs/heads/", "refs/remotes/"] {
+        let full = "$prefix$word"
+        let .Some(id) = names.find(full) else { continue }
+        if first is .Some(other) && other.id != id { fail Fault.AmbiguousName { name: word.clone(), first: other.full.clone(), second: full } }
+        if first is .None { first = .Some(Name { full, id }) }
+    }
+    if first is .Some(name) { return .Some(name.id) }
+    names.find("refs/remotes/$word/HEAD")
+}
+
+pub fn Repository.named(r: Repository, word: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    let name = if word == "@" { "HEAD" } else { word.clone() }
+    if word.len() == r.format.hex_len() && git.Oid.try_from_hex(word) is .Some(id) { return id }
+    if r.names()?.short(name)? is .Some(id) { return id }
+    if is_special(name) && r.special(name)? is .Some(id) { return id }
+    if described(name) is .Some(digits) { return r.abbreviated(digits)? }
+    if is_hex(name) { return r.abbreviated(name)? }
+    fail Fault.UnknownName(word.clone())
+}
+
+priv fn Repository.abbreviated(r: Repository, digits: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    r.store.resolve_prefix(digits) catch {
+        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        git.Error.AmbiguousPrefix => fail Fault.AmbiguousPrefix(digits.clone()),
+        _ => fail Fault.UnknownName(digits.clone()),
+    }
+}
+
+pub fn Repository.shortened(r: Repository, id: git.Oid, digits: u64) -> str needs { std.sys.Fs } fails { Fault } {
+    for width in std.num.max(digits, 4)..r.format.hex_len() {
+        let short = id.short_hex(width)
+        let unique = try { r.store.resolve_prefix(short)? == id } catch {
+            git.Error.AmbiguousPrefix => false,
+            std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+            error => fail Fault.Damaged { what: "the object store", why: explain(error) },
+        }
+        if unique { return short }
+    }
+    id.to_hex()
+}
+
+priv fn is_hex(word: str) -> bool {
+    if word.len() < 4 || word.len() > 64 { return false }
+    let bytes: [u8] = word
+    for byte in bytes { if std.enc.hex_nibble(byte) is .None { return false } }
+    true
+}
+
+priv fn is_special(word: str) -> bool {
+    let bytes: [u8] = word
+    for byte in bytes { if !(byte >= 'A' && byte <= 'Z' || byte == '_') { return false } }
+    word.ends_with("HEAD")
+}
+
+priv fn described(word: str) -> Option<str> {
+    let parts = std.text.rsplit_once(word, "-g") ?? return .None
+    if is_hex(parts.after) { .Some(parts.after) } else { .None }
+}

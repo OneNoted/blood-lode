@@ -1,0 +1,30 @@
+namespace history
+
+pub struct NamedTag {
+    pub name: str
+    pub id: git.Oid
+    pub kind: git.ObjectKind
+    pub note: Option<repo.Tag>
+}
+
+pub fn tags(mut r: repo.Repository) -> Vec<NamedTag> needs { std.sys.Fs } fails { repo.Fault } {
+    let found: Vec<NamedTag> = []
+    for name in r.names()?.all {
+        if !name.full.starts_with("refs/tags/") { continue }
+        let peeled = r.peel(name.id)?
+        found.push(NamedTag { name: name.full[10..].clone(), id: peeled.id, kind: peeled.object.kind, note: peeled.tag })
+    }
+    found
+}
+
+pub fn release_names(tags: Vec<NamedTag>) -> Map<git.Oid, Vec<str>> {
+    let labels: Map<git.Oid, Vec<str>> = Map.new()
+    for tag in tags { if tag.kind == .Commit { labels.push_entry(tag.id, tag.name.clone()) } }
+    labels
+}
+
+pub fn branch_names(names: repo.Names, mut labels: Map<git.Oid, Vec<str>>) {
+    for name in names.all {
+        if name.full.starts_with("refs/heads/") { labels.push_entry(name.id, name.full[11..].clone()) }
+    }
+}

@@ -1,0 +1,103 @@
+namespace repo
+
+pub enum Revision {
+    Staged { stage: u64, path: str }
+    Named { name: str, steps: Vec<Step>, path: Option<str> }
+}
+
+@derive(Copy, Eq)
+pub enum Step { Ancestor(u64), Parent(u64), Untagged, Any, Kind(git.ObjectKind) }
+
+priv const MAX_STEPS: u64 = 128
+priv const MAX_ANCESTORS: u64 = 1_000_000
+
+pub fn Revision.parse(text: str) -> Revision fails { Fault } {
+    if text.is_empty() { fail Fault.BadRevision { text: "", why: "it is empty" } }
+    let colon = std.bytes.find_byte(text, 0, text.len(), ':')
+    if colon == 0 { return staged(text)? }
+    let path: Option<str> = if colon < text.len() { .Some(text[colon + 1..].clone()) } else { .None }
+    let words: [u8] = text
+    let at: u64 = 0
+    while at < colon && words[at] != '^' && words[at] != '~' { at += 1 }
+    if at == 0 { fail Fault.BadRevision { text: text.clone(), why: "it begins with an operator" } }
+    let name = text[..at].clone()
+    if name.contains("@{") { fail Fault.BadRevision { text: text.clone(), why: "the reflog is not read" } }
+    let steps: Vec<Step> = []
+    while at < colon {
+        if steps.len() == MAX_STEPS { fail Fault.BadRevision { text: text.clone(), why: "it has more than $MAX_STEPS steps" } }
+        steps.push(step(text, colon, mut at)?)
+    }
+    .Named { name, steps, path }
+}
+
+priv fn staged(text: str) -> Revision fails { Fault } {
+    if text.starts_with(":/") { fail Fault.BadRevision { text: text.clone(), why: "searching for a message is not supported" } }
+    if text.len() > 2 && text.byte(2) == ':' {
+        let digit = text.byte(1)
+        if digit < '0' || digit > '3' { fail Fault.BadRevision { text: text.clone(), why: "the index has stages 0 to 3" } }
+        return .Staged { stage: (digit - '0').to_u64(), path: text[3..].clone() }
+    }
+    .Staged { stage: 0, path: text[1..].clone() }
+}
+
+priv fn step(text: str, stop: u64, mut at: u64) -> Step fails { Fault } {
+    let operator = text.byte(at)
+    at += 1
+    if operator == '^' && at < stop && text.byte(at) == '{' {
+        let close = std.bytes.find_byte(text, at, stop, '}')
+        if close == stop { fail Fault.BadRevision { text: text.clone(), why: "a closing brace is missing" } }
+        let word: [u8] = text[at + 1..close]
+        at = close + 1
+        if word.is_empty() { return .Untagged }
+        if std.bytes.eq(word, b"object") { return .Any }
+        if git.ObjectKind.from_name(word) is .Some(kind) { return .Kind(kind) }
+        fail Fault.BadRevision { text: text.clone(), why: "the braces must hold commit, tree, blob, tag or object" }
+    }
+    if operator != '^' && operator != '~' { fail Fault.BadRevision { text: text.clone(), why: "^ or ~ is expected at byte ${at - 1}" } }
+    let from = at
+    while at < stop && text.byte(at) >= '0' && text.byte(at) <= '9' { at += 1 }
+    let count = if from == at { 1 } else {
+        std.num.parse_u64(text[from..at]) catch { _ => fail Fault.BadRevision { text: text.clone(), why: "a number in it is too large" } }
+    }
+    if count > MAX_ANCESTORS { fail Fault.BadRevision { text: text.clone(), why: "a number in it is too large" } }
+    if operator == '~' { .Ancestor(count) } else { .Parent(count) }
+}
+
+pub fn Repository.resolve(mut r: Repository, text: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    match Revision.parse(text)? {
+        .Staged { stage, path } => r.staged()?.at(path, stage)?.id,
+        .Named { name, steps, path } => {
+            let id = r.named(name)?
+            for step in steps { id = r.take(id, step)? }
+            let .Some(inside) = path else { return id }
+            let root = r.root(id)?
+            tree.get(mut r, root, inside)?.id
+        },
+    }
+}
+
+priv fn Repository.take(mut r: Repository, id: git.Oid, step: Step) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    match step {
+        .Ancestor(count) => {
+            let at = r.commit(id)?
+            for _ in 0..count { at = r.commit(parent(at, 1)?)? }
+            at.id
+        },
+        .Parent(number) => {
+            let commit = r.commit(id)?
+            if number == 0 { commit.id } else { parent(commit, number)? }
+        },
+        .Untagged => r.peel(id)?.id,
+        .Any => { let _ = r.object(id)?; id },
+        .Kind(kind) => {
+            if kind is .Tree { return r.root(id)? }
+            let found = if kind is .Tag { Peeled { id, object: r.object(id)?, tag: .None } } else { r.peel(id)? }
+            if found.object.kind != kind { fail Fault.WrongKind { id: found.id, wanted: kind, found: found.object.kind } }
+            found.id
+        },
+    }
+}
+
+priv fn parent(commit: history.Commit, number: u64) -> git.Oid fails { Fault } {
+    commit.parents.get_cloned(number - 1) ?? fail Fault.NoParent { id: commit.id, number }
+}

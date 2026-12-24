@@ -1,0 +1,145 @@
+namespace repo
+
+pub struct Repository {
+    pub place: git.Repo
+    pub format: git.ObjectFormat
+    priv store: git.object.Store
+    priv folders: Map<git.Oid, Vec<tree.Entry>>
+    priv remembered: u64
+}
+
+pub struct Tag {
+    pub time: Option<i64>
+    pub subject: str
+    pub target: git.Oid
+}
+
+pub struct Peeled {
+    pub id: git.Oid
+    pub object: git.object.Object
+    pub tag: Option<Tag>
+}
+
+priv const MAX_TAG_CHAIN: u64 = 24
+priv const MAX_REMEMBERED: u64 = 400_000
+
+pub fn open(path: str) -> Repository needs { std.sys.Fs } fails { Fault } {
+    let place = located(path) catch {
+        std.sys.IoError { path: at, kind } => fail Fault.Io(std.sys.IoError { path: at, kind }),
+        git.Error.NotARepo => fail Fault.NotARepository(path.clone()),
+        error => fail Fault.Damaged { what: "the repository at $path", why: explain(error) },
+    }
+    if exists(std.path.join(place.common_dir, "reftable"))? { fail Fault.Unsupported("a repository that keeps its references in a reftable") }
+    let store = git.object.Store.open(place) catch {
+        std.sys.IoError { path: at, kind } => fail Fault.Io(std.sys.IoError { path: at, kind }),
+        git.Error.UnsupportedFormat => fail Fault.Unsupported("the format of this repository"),
+        error => fail Fault.Damaged { what: "the object store", why: explain(error) },
+    }
+    Repository { format: store.format, place, store, folders: Map.new(), remembered: 0 }
+}
+
+priv fn located(path: str) -> git.Repo needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    git.open_bare(path) catch {
+        git.Error.NotARepo => git.discover(path)?,
+        _ => ?,
+    }
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } fails { Fault } {
+    std.sys.Fs.exists(path) catch { error => fail Fault.Io(error) }
+}
+
+pub fn Repository.object(mut r: Repository, id: git.Oid) -> git.object.Object needs { std.sys.Fs } fails { Fault } {
+    let object = r.store.read(id) catch {
+        std.sys.IoError { path, kind } => fail Fault.Io(std.sys.IoError { path, kind }),
+        git.Error.ObjectNotFound => fail Fault.Missing(id),
+        error => fail Fault.Damaged { what: "object $id", why: explain(error) },
+    }
+    if git.Oid.hash_object(r.format, object.kind, object.data) != id { fail Fault.Misnamed(id) }
+    object
+}
+
+pub fn Repository.contents(mut r: Repository, id: git.Oid, wanted: git.ObjectKind) -> Vec<u8> needs { std.sys.Fs } fails { Fault } {
+    let object = r.object(id)?
+    if object.kind != wanted { fail Fault.WrongKind { id, wanted, found: object.kind } }
+    object.data
+}
+
+pub fn Repository.peel(mut r: Repository, id: git.Oid) -> Peeled needs { std.sys.Fs } fails { Fault } {
+    let at = id
+    let outermost: Option<Tag> = .None
+    for _ in 0..MAX_TAG_CHAIN {
+        let object = r.object(at)?
+        if object.kind != .Tag { return Peeled { id: at, object, tag: outermost } }
+        let tag = git.object.parse_tag(r.format, object.data) catch { error => fail Fault.Damaged { what: "tag $at", why: explain(error) } }
+        at = tag.target
+        if outermost is .None {
+            let time: Option<i64> = if tag.tagger is .Some(tagger) { .Some(tagger.timestamp) } else { .None }
+            outermost = .Some(Tag { time, subject: subject_of(tag.message), target: tag.target })
+        }
+    }
+    fail Fault.Damaged { what: "tag $id", why: "it leads through more than $MAX_TAG_CHAIN other tags" }
+}
+
+pub fn Repository.commit(mut r: Repository, id: git.Oid) -> history.Commit needs { std.sys.Fs } fails { Fault } {
+    let peeled = r.peel(id)?
+    if peeled.object.kind != .Commit { fail Fault.WrongKind { id: peeled.id, wanted: .Commit, found: peeled.object.kind } }
+    let record = git.object.parse_commit(r.format, peeled.object.data) catch {
+        error => fail Fault.Damaged { what: "commit ${peeled.id}", why: explain(error) },
+    }
+    history.Commit {
+        id: peeled.id,
+        tree: record.tree,
+        parents: if r.store.is_shallow(peeled.id) { [] } else { record.parents },
+        time: record.committer.timestamp,
+        subject: subject_of(record.message),
+    }
+}
+
+pub fn Repository.is_cut(r: Repository, id: git.Oid) -> bool { r.store.is_shallow(id) }
+
+pub fn Repository.root(mut r: Repository, id: git.Oid) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    let peeled = r.peel(id)?
+    match peeled.object.kind {
+        .Tree => peeled.id,
+        .Commit => r.commit(peeled.id)?.tree,
+        found => fail Fault.WrongKind { id: peeled.id, wanted: .Tree, found },
+    }
+}
+
+pub fn Repository.folder(mut r: Repository, id: git.Oid) -> Vec<tree.Entry> needs { std.sys.Fs } fails { Fault } {
+    if r.folders.get_cloned(id) is .Some(known) { return known }
+    let data = r.contents(id, .Tree)?
+    let entries = tree.parse(r.format, data) catch { flaw => fail Fault.Damaged { what: "tree $id", why: flaw.text() } }
+    if r.remembered + entries.len() > MAX_REMEMBERED {
+        r.folders = Map.new()
+        r.remembered = 0
+    }
+    r.remembered += entries.len()
+    r.folders.insert(id, entries.clone())
+    entries
+}
+
+priv fn subject_of(message: str) -> str {
+    let words: Vec<str> = []
+    for line in message.lines() {
+        let text = std.text.trim_end(line)
+        if !text.is_empty() { words.push(text) } else if !words.is_empty() { break }
+    }
+    std.text.join(words, " ")
+}
+
+priv fn explain(error: git.Error) -> str {
+    match error {
+        .BadGitFile => "its .git file or config cannot be read",
+        .BadObject { at } | .BadPack { at } | .BadPackIndex { at } | .BadDelta { at } => "it breaks off or makes no sense at byte $at",
+        .DeltaDepthExceeded => "it hangs on too long a chain of deltas",
+        .DeltaCycle => "its deltas depend on each other in a circle",
+        .ObjectTooLarge { size } => "it is larger than Lode reads ($size bytes)",
+        .ChecksumMismatch => "its checksum is wrong",
+        .DecompressFailed => "it cannot be decompressed",
+        .BadRef => "a reference in it cannot be read",
+        .ObjectNotFound => "the object it is based on is missing",
+        other => std.text.show(other),
+    }
+}

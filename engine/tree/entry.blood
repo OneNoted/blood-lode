@@ -1,0 +1,137 @@
+namespace tree
+
+@derive(Copy, Eq)
+pub enum Mode { Folder, File, GroupFile, Program, Link, Module }
+
+@derive(Eq)
+pub struct Entry {
+    pub mode: Mode
+    pub id: git.Oid
+    pub path: str
+}
+
+pub struct Malformed { pub at: u64, pub what: str }
+
+pub fn Malformed.text(m: Malformed) -> str { "${m.what} at byte ${m.at}" }
+
+pub fn Mode.from_bits(bits: u32) -> Option<Mode> {
+    match bits {
+        0x4000 => .Some(.Folder),
+        0x81a4 => .Some(.File),
+        0x81b4 => .Some(.GroupFile),
+        0x81ed => .Some(.Program),
+        0xa000 => .Some(.Link),
+        0xe000 => .Some(.Module),
+        _ => .None,
+    }
+}
+
+pub fn Mode.octal(mode: Mode) -> str {
+    match mode {
+        .Folder => "040000",
+        .File => "100644",
+        .GroupFile => "100664",
+        .Program => "100755",
+        .Link => "120000",
+        .Module => "160000",
+    }
+}
+
+pub fn Mode.object(mode: Mode) -> git.ObjectKind {
+    match mode {
+        .Folder => .Tree,
+        .Module => .Commit,
+        .File | .GroupFile | .Program | .Link => .Blob,
+    }
+}
+
+pub fn Mode.is_file(mode: Mode) -> bool { mode is .File | .GroupFile | .Program }
+
+pub fn Mode.in_diffs(mode: Mode) -> Mode { if mode is .GroupFile { .File } else { mode } }
+
+priv fn parse_mode(digits: [u8]) -> Option<Mode> {
+    if digits.is_empty() || digits.len() > 6 { return .None }
+    let bits: u32 = 0
+    for digit in digits {
+        if digit < '0' || digit > '7' { return .None }
+        bits = bits * 8 + (digit - '0').to_u32()
+    }
+    Mode.from_bits(bits)
+}
+
+pub fn parse(format: git.ObjectFormat, data: [u8]) -> Vec<Entry> fails { Malformed } {
+    let width = format.hash_len()
+    let entries: Vec<Entry> = []
+    let ordered = true
+    let at: u64 = 0
+    while at < data.len() {
+        let end = std.bytes.find_byte(data, at, data.len(), 0)
+        let space = std.bytes.find_byte(data, at, end, ' ')
+        if space == end || end + width >= data.len() { fail Malformed { at, what: "it breaks off" } }
+        let .Some(mode) = parse_mode(data[at..space]) else { fail Malformed { at, what: "it has an unknown file mode" } }
+        let path = std.bytes.to_str(data[space + 1..end]) catch { _ => fail Malformed { at, what: "it has a file name that is not UTF-8" } }
+        if path.is_empty() || path == "." || path == ".." || path.contains("/") { fail Malformed { at, what: "it has an impossible file name" } }
+        let id = git.Oid.from_bytes(format, data[end + 1..end + 1 + width]) catch { _ => fail Malformed { at, what: "it breaks off" } }
+        let entry = Entry { mode, id, path }
+        if entries.len() > 0 && !(order(entries[entries.len() - 1], entry) is .Less) { ordered = false }
+        entries.push(entry)
+        at = end + 1 + width
+    }
+    if !ordered { entries.sort_by { a, b => order(a, b) } }
+    for i in 1..entries.len() {
+        if entries[i].path == entries[i - 1].path { fail Malformed { at: 0, what: "it names a file twice" } }
+    }
+    entries
+}
+
+pub fn order(a: Entry, b: Entry) -> Ordering {
+    let left: [u8] = a.path
+    let right: [u8] = b.path
+    let shared = std.num.min(left.len(), right.len())
+    match std.bytes.cmp(left[..shared], right[..shared]) {
+        .Equal => following(a, shared).cmp(following(b, shared)),
+        other => other,
+    }
+}
+
+priv fn following(entry: Entry, at: u64) -> u8 {
+    if at < entry.path.len() { entry.path.byte(at) } else if entry.mode is .Folder { '/' } else { 0 }
+}
+
+pub fn quoted(path: str) -> str {
+    let bytes: [u8] = path
+    let plain = for byte in bytes { if byte < ' ' || byte == '"' || byte == '\\' || byte >= 127 { break false } } else { true }
+    if plain { return path.clone() }
+    let out = "\""
+    for byte in bytes {
+        match byte {
+            '"' => out.push("\\\""),
+            '\\' => out.push("\\\\"),
+            7 => out.push("\\a"),
+            8 => out.push("\\b"),
+            '\t' => out.push("\\t"),
+            '\n' => out.push("\\n"),
+            11 => out.push("\\v"),
+            12 => out.push("\\f"),
+            '\r' => out.push("\\r"),
+            _ if byte >= ' ' && byte < 127 => out.push(std.text.from_scalar(byte.to_u32())),
+            _ => out.push("\\${byte / 64}${byte / 8 % 8}${byte % 8}"),
+        }
+    }
+    out.push("\"")
+    out
+}
+
+pub fn is_path(path: str) -> bool {
+    if path.is_empty() || path.len() > 4096 { return false }
+    for part in path.split("/") {
+        if part == "" || part == "." || part == ".." { return false }
+    }
+    true
+}
+
+pub fn is_inside(path: str, folder: str) -> bool {
+    folder.is_empty() || path == folder || path.starts_with(folder) && path.byte(folder.len()) == '/'
+}
+
+pub fn file_name(path: str) -> str { std.path.file_name_in(.Posix, path) ?? path.clone() }

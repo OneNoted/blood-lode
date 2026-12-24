@@ -1,0 +1,30 @@
+namespace lines
+
+pub struct Text { pub data: Vec<u8>, priv ends: Vec<u64> }
+
+priv const BINARY_WINDOW: u64 = 8000
+
+pub fn Text.of(move data: Vec<u8>) -> Text {
+    let ends: Vec<u64> = []
+    let at: u64 = 0
+    while at < data.len() {
+        at = std.num.min(std.bytes.find_byte(data, at, data.len(), '\n') + 1, data.len())
+        ends.push(at)
+    }
+    Text { data, ends }
+}
+
+pub fn Text.len(text: Text) -> u64 { text.ends.len() }
+
+pub fn Text.line(text: Text, i: u64) -> [u8] from { text } {
+    text.data[if i == 0 { 0 } else { text.ends[i - 1] }..text.ends[i]]
+}
+
+pub fn is_binary(data: [u8]) -> bool {
+    let window = std.num.min(data.len(), BINARY_WINDOW)
+    std.bytes.find_byte(data, 0, window, 0) < window
+}
+
+pub fn without_end(line: [u8]) -> [u8] {
+    if line.ends_with(b"\r\n") { line[..line.len() - 2] } else if line.ends_with(b"\n") { line[..line.len() - 1] } else { line }
+}

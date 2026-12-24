@@ -1,0 +1,84 @@
+namespace repo
+
+pub enum Fault {
+    Io { error: std.sys.IoError }
+    NotARepository { path: str }
+    Unsupported { what: str }
+    Damaged { what: str, why: str }
+    Missing { id: git.Oid }
+    Misnamed { id: git.Oid }
+    WrongKind { id: git.Oid, wanted: git.ObjectKind, found: git.ObjectKind }
+    UnknownName { name: str }
+    AmbiguousName { name: str, first: str, second: str }
+    AmbiguousPrefix { prefix: str }
+    BadRevision { text: str, why: str }
+    NoParent { id: git.Oid, number: u64 }
+    BadPath { path: str }
+    NoPath { path: str }
+    NotText { path: str }
+    Unmerged { path: str }
+    BadLines { first: u64, last: u64, count: u64 }
+    BadSource { path: str, line: u64, why: str }
+    BadTerm
+    Unrelated
+    ManyBases { count: u64 }
+    NoTag { exact: bool }
+    Outside { id: git.Oid }
+    TooMuch { limit: Limit }
+}
+
+@derive(Copy, Eq)
+pub enum Limit { Commits, Files, Depth, Changes, Lines, RenameSources, SearchedBytes, Output, Lanes, TagSearch }
+
+pub const MAX_COMMITS: u64 = 2_000_000
+pub const MAX_FILES: u64 = 1_000_000
+pub const MAX_DEPTH: u64 = 1_000
+pub const MAX_LINES: u64 = 1_000_000
+
+pub fn Limit.advice(limit: Limit) -> str {
+    match limit {
+        .Commits => "more than $MAX_COMMITS commits, choose a range",
+        .Files => "more than $MAX_FILES files, choose a path",
+        .Depth => "folders nested more than $MAX_DEPTH deep",
+        .Changes => "more than $MAX_FILES changed files, choose a smaller range",
+        .Lines => "a file with more than $MAX_LINES lines",
+        .RenameSources => "too many files were added and deleted to compare them all, leave out --similar",
+        .SearchedBytes => "more than 4 GiB of source to search, choose a path",
+        .Output => "more than 256 MiB of output, choose a path",
+        .Lanes => "a graph wider than 64 lanes, use walk",
+        .TagSearch => "too many competing tags, use --first-parent",
+    }
+}
+
+impl std.Show for Fault {
+    fn show(fault: Self, mut out: str) { out.push(message(fault)) }
+}
+
+priv fn message(fault: Fault) -> str {
+    match fault {
+        .Io { error } => "${error.path}: ${error.kind}",
+        .NotARepository { path } => "$path is not in a Git repository",
+        .Unsupported { what } => "$what is not supported",
+        .Damaged { what, why } => "$what is damaged: $why",
+        .Missing { id } => "object $id is not in this repository",
+        .Misnamed { id } => "object $id has other content than its name promises",
+        .WrongKind { id, wanted, found } => "$id is a ${found.name()}, not a ${wanted.name()}",
+        .UnknownName { name } => "no branch, tag or commit is called $name",
+        .AmbiguousName { name, first, second } => "$name is ambiguous, write $first or $second",
+        .AmbiguousPrefix { prefix } => "several objects begin with $prefix, write more digits",
+        .BadRevision { text, why } => "cannot read the revision $text: $why",
+        .NoParent { id, number } => "commit $id has no parent $number",
+        .BadPath { path } => "${tree.quoted(path)} is not a path inside a repository",
+        .NoPath { path } => "there is no ${tree.quoted(path)} in this version",
+        .NotText { path } => "${tree.quoted(path)} is not a text file",
+        .Unmerged { path } => "${tree.quoted(path)} has a merge conflict, look at it with index --unmerged",
+        .BadLines { first, last, count } => "lines $first to $last are not inside the $count lines of this file",
+        .BadSource { path, line, why } => "${tree.quoted(path)}:$line: $why",
+        .BadTerm => "search for one line of at most 8192 bytes",
+        .Unrelated => "the two sides have no common ancestor, leave out --merge-base",
+        .ManyBases { count } => "the two sides have $count merge bases, choose one with bases",
+        .NoTag { exact } => if exact { "no tag names this commit" } else { "no tag leads to this commit, try --tags or --always" },
+        .Outside { id } => "commit $id is not part of this history",
+        .TooMuch { limit } => limit.advice(),
+    }
+}

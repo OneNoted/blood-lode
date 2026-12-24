@@ -1,0 +1,130 @@
+namespace tree
+
+@derive(Copy, Eq, cli.Value)
+pub enum Renames { Similar, Exact, None }
+
+@derive(Copy)
+priv struct Match { from: u64, to: u64, percent: u64, same_name: bool }
+
+priv struct Candidate { at: u64, profile: lines.Profile }
+
+pub const MAX_COMPARED: u64 = 1_000_000
+priv const MAX_COMPARED_BYTES: u64 = 4_194_304
+priv const LEAST_ALIKE: u64 = 50
+
+pub fn find_renames(mut r: repo.Repository, changes: Vec<Change>, renames: Renames, most: u64) -> Vec<Change> needs { std.sys.Fs } fails { repo.Fault } {
+    if renames is .None { return changes.clone() }
+    let exact = joined_moves(changes, exact_moves(changes))
+    if renames is .Exact { return exact }
+    let gone = [at for at in 0..exact.len() if is_file_change(exact[at], false)]
+    let fresh = [at for at in 0..exact.len() if is_file_change(exact[at], true)]
+    if gone.is_empty() || fresh.is_empty() || gone.len() * fresh.len() > most { return exact }
+    let old = candidates(mut r, exact, gone)?
+    let new = candidates(mut r, exact, fresh)?
+    joined_moves(exact, similar_moves(exact, old, new))
+}
+
+priv fn is_file_change(change: Change, added: bool) -> bool {
+    match change {
+        .Added { after } => added && after.mode.is_file(),
+        .Deleted { before } => !added && before.mode.is_file(),
+        _ => false,
+    }
+}
+
+priv fn candidates(mut r: repo.Repository, changes: Vec<Change>, wanted: Vec<u64>) -> Vec<Candidate> needs { std.sys.Fs } fails { repo.Fault } {
+    let found: Vec<Candidate> = []
+    for at in wanted {
+        let id = match changes[at] {
+            .Added { after } => after.id,
+            .Deleted { before } => before.id,
+            _ => continue,
+        }
+        let data = r.contents(id, .Blob)?
+        if data.len() <= MAX_COMPARED_BYTES { found.push(Candidate { at, profile: lines.Profile.of(data) }) }
+    }
+    found
+}
+
+priv fn exact_moves(changes: Vec<Change>) -> Vec<Match> {
+    let gone: Map<git.Oid, Vec<u64>> = Map.new()
+    for at in 0..changes.len() { if changes[at] is .Deleted { before } { gone.push_entry(before.id, at) } }
+    let matches: Vec<Match> = []
+    let used: Set<u64> = Set.new()
+    for same_name in [true, false] {
+        for to in 0..changes.len() {
+            if used.contains(to) { continue }
+            let .Added { after } = changes[to] else { continue }
+            let .Some(sources) = gone.get_view(after.id) else { continue }
+            for from in sources.view_of() {
+                if used.contains(from) || !can_become(changes[from], after, same_name) { continue }
+                used.insert(from)
+                used.insert(to)
+                matches.push(Match { from, to, percent: 100, same_name })
+                break
+            }
+        }
+    }
+    matches
+}
+
+priv fn can_become(change: Change, after: Entry, same_name: bool) -> bool {
+    let .Deleted { before } = change else { return false }
+    let kind = before.mode.is_file() && after.mode.is_file() || before.mode == after.mode
+    kind && (!same_name || file_name(before.path) == file_name(after.path))
+}
+
+priv fn similar_moves(changes: Vec<Change>, old: Vec<Candidate>, new: Vec<Candidate>) -> Vec<Match> {
+    let found: Vec<Match> = []
+    for target in new {
+        for source in old {
+            let small = std.num.min(source.profile.size, target.profile.size)
+            if small * 2 < std.num.max(source.profile.size, target.profile.size) { continue }
+            let percent = source.profile.likeness(target.profile)
+            if percent < LEAST_ALIKE { continue }
+            let same_name = file_name(changes[source.at].path()) == file_name(changes[target.at].path())
+            found.push(Match { from: source.at, to: target.at, percent, same_name })
+        }
+    }
+    found.sort_by { a, b => b.rank().cmp(a.rank()) }
+    let used: Set<u64> = Set.new()
+    let matches: Vec<Match> = []
+    for pair in found {
+        if used.contains(pair.from) || used.contains(pair.to) { continue }
+        used.insert(pair.from)
+        used.insert(pair.to)
+        matches.push(pair)
+    }
+    matches
+}
+
+priv fn Match.rank(m: Match) -> u64 { m.percent * 2 + if m.same_name { 1 } else { 0 } }
+
+priv fn joined_moves(changes: Vec<Change>, matches: Vec<Match>) -> Vec<Change> {
+    let sources: Set<u64> = Set.new()
+    let targets: Map<u64, Match> = Map.new()
+    for pair in matches {
+        sources.insert(pair.from)
+        targets.insert(pair.to, pair)
+    }
+    let result: Vec<Change> = []
+    for at in 0..changes.len() {
+        if sources.contains(at) { continue }
+        result.push(if targets.get_cloned(at) is .Some(pair) { renamed(changes[pair.from], changes[at], pair.percent) } else { changes[at].clone() })
+    }
+    result
+}
+
+priv fn renamed(from: Change, to: Change, percent: u64) -> Change {
+    let .Deleted { before } = from else { return to.clone() }
+    let .Added { after } = to else { return to.clone() }
+    .Renamed { before: before.clone(), after: after.clone(), percent }
+}
+
+pub fn without_moves(changes: Vec<Change>) -> Vec<Change> {
+    [change.clone() for change in joined_moves(changes, exact_moves(changes)) if !is_pure_move(change)]
+}
+
+priv fn is_pure_move(change: Change) -> bool {
+    if change is .Renamed { before, after, .. } { before.id == after.id } else { false }
+}

@@ -1,0 +1,215 @@
+namespace repo
+
+priv fn said<T>(result: Result<T, Fault>) -> str {
+    match result {
+        .Ok(_) => "no fault",
+        .Err(fault) => "$fault",
+    }
+}
+
+test "objects come back byte for byte under both hash formats" {
+    for format in [git.ObjectFormat.Sha1, git.ObjectFormat.Sha256] {
+        provide { std.sys.MemFs } {
+            let box = kit.create("/r", format)?
+            let every: Vec<u8> = [i.to_u8() for i in 0..256]
+            let r = open("/r")?
+            for data in [every, [], std.bytes.of_str("rain\n")] {
+                let id = box.put(.Blob, data)?
+                assert r.contents(id, .Blob)? == data
+            }
+            assert r.format == format
+        }
+    }
+}
+
+test "an object with other content than its name promises is refused" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let id = git.Oid.hash_object(.Sha1, .Blob, b"what the author wrote\n")
+        box.put_as(id, .Blob, b"what a stranger put there\n")?
+        let r = open("/r")?
+        assert said(try r.object(id)).contains("has other content than its name promises")
+    }
+}
+
+test "damaged, missing and mistaken objects say which object it was" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let id = box.blob("a longer text that survives compression\n")?
+        let whole = std.sys.Fs.read(box.object_path(id))?
+        std.sys.Fs.write(box.object_path(id), whole[..whole.len() - 6].to_vec())?
+        let r = open("/r")?
+        assert said(try r.object(id)) == "object $id is damaged: it cannot be decompressed"
+        let missing = git.Oid.hash_object(.Sha1, .Blob, b"nowhere")
+        assert said(try r.object(missing)) == "object $missing is not in this repository"
+        let note = box.blob("note")?
+        assert said(try r.contents(note, .Tree)) == "$note is a blob, not a tree"
+    }
+}
+
+test "a commit keeps parent order and joins the lines of its subject" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let tree = box.tree([.Text { path: "a", text: "a" }])?
+        let one = box.commit("One", tree, [])?
+        let two = box.commit("Two", tree, [])?
+        let merge = box.put(.Commit, "tree $tree\nparent $two\nparent $one\nauthor A <a@b> 5 +0100\ncommitter B <b@c> -7 +051800\ngpgsig -----BEGIN\n parent 1234\n\n\n  First line  \nsecond line\n\nBody\n")?
+        let r = open("/r")?
+        let commit = r.commit(merge)?
+        assert commit.parents == [two, one] && commit.time == -7
+        assert commit.subject == "  First line second line"
+        let broken = box.put(.Commit, "tree $tree\nauthor A <a@b> 5 +0000\n\nNo committer\n")?
+        assert said(try r.commit(broken)).starts_with("commit $broken is damaged")
+    }
+}
+
+test "a nested tag leads to its commit and keeps the outer note" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let commit = box.save("Start", [], [])?
+        let inner = box.note("inner", commit, .Commit, "Inner words")?
+        let outer = box.note("outer", inner, .Tag, "Outer words\nin two lines")?
+        let r = open("/r")?
+        let peeled = r.peel(outer)?
+        assert peeled.id == commit
+        let .Some(tag) = peeled.tag else { fail Fault.BadTerm }
+        assert tag.subject == "Outer words in two lines" && tag.target == inner && tag.time is .Some(_)
+        assert r.peel(commit)?.tag is .None
+    }
+}
+
+test "a shallow commit hides its parents" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let first = box.save("First", [], [])?
+        let second = box.save("Second", [], [first])?
+        box.write("shallow", "$second\n")?
+        let r = open("/r")?
+        assert r.commit(second)?.parents.is_empty() && r.is_cut(second) && !r.is_cut(first)
+        box.point("refs/heads/main", second)?
+        assert said(try r.resolve("main~1")) == "commit $second has no parent 1"
+    }
+}
+
+priv fn head(path: str) -> git.Oid needs { std.sys.Fs } fails { Fault } {
+    let r = open(path)?
+    r.resolve("HEAD")?
+}
+
+test "folders, worktrees and bare repositories are found" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/work/project", .Sha1)?
+        let commit = box.save("Start", [], [])?
+        box.point("refs/heads/main", commit)?
+        std.sys.Fs.make_dir_all("/work/project/src/deep")?
+        assert head("/work/project/src/deep")? == commit
+        assert head("/work/project/.git")? == commit
+
+        box.write("worktrees/side/HEAD", "ref: refs/heads/side\n")?
+        box.write("worktrees/side/commondir", "../..\n")?
+        box.point("refs/heads/side", commit)?
+        std.sys.Fs.make_dir_all("/work/side")?
+        std.sys.write_text("/work/side/.git", "gitdir: ../project/.git/worktrees/side\n")?
+        let side = open("/work/side")?
+        assert side.names()?.find("HEAD") == Option.Some(commit)
+
+        let nested = kit.create("/work/project/copy", .Sha1)?
+        let other = nested.save("Other", [], [])?
+        nested.point("refs/heads/main", other)?
+        assert head("/work/project/copy/.git")? == other
+        assert said(try open("/work")) == "/work is not in a Git repository"
+        std.sys.Fs.make_dir_all("/work/project/.git/reftable")?
+        assert said(try open("/work/project")).ends_with("reftable is not supported")
+    }
+}
+
+test "loose references win over packed ones and dangling names are left out" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let old = box.save("Old", [], [])?
+        let new = box.save("New", [], [old])?
+        box.write("packed-refs", "# pack-refs with: peeled fully-peeled sorted\n$old refs/heads/main\n$old refs/tags/v1\n^$old\n")?
+        box.point("refs/heads/main", new)?
+        box.write("refs/remotes/site/HEAD", "ref: refs/remotes/site/main\n")?
+        box.point("refs/remotes/site/main", old)?
+        box.write("refs/heads/lost", "ref: refs/heads/nowhere\n")?
+        box.write("refs/heads/ring", "ref: refs/heads/ring\n")?
+        let r = open("/r")?
+        let names = [name.full.clone() for name in r.names()?.all]
+        assert names == ["HEAD", "refs/heads/main", "refs/remotes/site/HEAD", "refs/remotes/site/main", "refs/tags/v1"]
+        assert r.resolve("main")? == new && r.resolve("v1")? == old && r.resolve("site")? == old && r.resolve("heads/main")? == new
+    }
+}
+
+test "names that mean two things are refused, and a new repository has no HEAD" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let r = open("/r")?
+        assert r.names()?.all.is_empty()
+        assert said(try r.resolve("HEAD")) == "no branch, tag or commit is called HEAD"
+        let one = box.save("One", [], [])?
+        let two = box.save("Two", [], [one])?
+        box.point("refs/heads/v1", one)?
+        box.point("refs/tags/v1", two)?
+        assert said(try r.resolve("v1")) == "v1 is ambiguous, write refs/tags/v1 or refs/heads/v1"
+        assert r.resolve("refs/heads/v1")? == one
+        box.point("refs/tags/v1", one)?
+        assert r.resolve("v1")? == one
+        box.point("ORIG_HEAD", two)?
+        assert r.resolve("ORIG_HEAD")? == two
+    }
+}
+
+test "revisions are read step by step" {
+    let .Named { name, steps, path } = Revision.parse("topic/a^2~3^{tree}^{}:src/x~1")? else { fail Fault.BadTerm }
+    assert name == "topic/a" && path == Option.Some("src/x~1")
+    assert steps == [.Parent(2), .Ancestor(3), .Kind(.Tree), .Untagged]
+    let .Staged { stage, path: file } = Revision.parse(":2:src/x")? else { fail Fault.BadTerm }
+    assert stage == 2 && file == "src/x"
+    for text in ["", "^", "~1", "a^{", "a^{word}", "a~99999999999999999999", "a~2000000", "a^x", "a@{1}", ":/fix", ":4:x"] {
+        assert said(try Revision.parse(text)).starts_with("cannot read the revision $text")
+    }
+}
+
+test "revisions lead to parents, trees and files" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let base = box.save("Base", [.Text { path: "src/a b.txt", text: "one" }], [])?
+        let side = box.save("Side", [], [base])?
+        let merge = box.save("Merge", [.Text { path: "src/a b.txt", text: "two" }], [base, side])?
+        box.point("refs/heads/main", merge)?
+        let tag = box.note("v1", merge, .Commit, "One")?
+        let r = open("/r")?
+        assert r.resolve("@^2~1")? == base && r.resolve("v1^0")? == merge && r.resolve("v1")? == tag
+        assert r.resolve("v1^{commit}")? == merge && r.resolve("v1^{tag}")? == tag && r.resolve("v1^{object}")? == tag
+        assert r.contents(r.resolve("main~1:src/a b.txt")?, .Blob)? == std.bytes.of_str("one")
+        assert r.resolve(merge.short_hex(9))? == merge && r.resolve("v1-0-g${side.short_hex(8)}")? == side
+        assert said(try r.resolve("main^3")) == "commit $merge has no parent 3"
+        assert said(try r.resolve("main^{blob}")) == "$merge is a commit, not a blob"
+        assert said(try r.resolve("main:src/nope")) == "there is no src/nope in this version"
+        assert said(try r.resolve("main:../etc/passwd")) == "../etc/passwd is not a path inside a repository"
+        assert said(try r.resolve("beef")) == "no branch, tag or commit is called beef"
+        assert r.shortened(merge, 7)? == merge.short_hex(7)
+    }
+}
+
+test "the index keeps conflict stages and flags" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let id = box.blob("x")?
+        let r = open("/r")?
+        assert r.staged()?.entries.is_empty()
+        std.sys.Fs.write("/r/.git/index", kit.index(.Sha1, [
+            kit.Indexed { path: "a", id, stage: 1 }, kit.Indexed { path: "a", id, stage: 3 },
+            kit.Indexed { path: "plan", id, extended: 0x2000 }, kit.Indexed { path: "run", id, bits: 0x81ed, unchanged: true },
+        ], ""))?
+        let staging = r.staged()?
+        assert staging.conflicts() == ["a"] && staging.entries.len() == 4
+        assert staging.entries[2].planned && staging.entries[3].unchanged && staging.entries[3].file.mode == .Program
+        assert r.resolve(":3:a")? == id && said(try r.resolve(":a")) == "there is no a in this version"
+        std.sys.Fs.write("/r/.git/index", kit.index(.Sha1, [], "link"))?
+        assert said(try r.staged()) == "a split or sparse index is not supported"
+        std.sys.write_text("/r/.git/index", "DIRC")?
+        assert said(try r.staged()).starts_with("the index is damaged")
+    }
+}

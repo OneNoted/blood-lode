@@ -1,0 +1,35 @@
+namespace lines
+
+pub struct Profile { pub size: u64, priv weights: Map<u64, u64> }
+
+priv const MAX_CHUNK: u64 = 64
+
+pub fn Profile.empty() -> Profile { Profile { size: 0, weights: Map.new() } }
+
+pub fn Profile.of(data: [u8]) -> Profile {
+    let profile = Profile.empty()
+    let at: u64 = 0
+    while at < data.len() {
+        let stop = std.num.min(at + MAX_CHUNK, data.len())
+        let end = std.num.min(std.bytes.find_byte(data, at, stop, '\n') + 1, stop)
+        profile.weigh(data[at..end], end - at)
+        at = end
+    }
+    profile
+}
+
+pub fn Profile.weigh(mut profile: Profile, chunk: [u8], weight: u64) {
+    let key = std.hash.xxh64(chunk, 0)
+    profile.weights.insert(key, (profile.weights.get_cloned(key) ?? 0) + weight)
+    profile.size += weight
+}
+
+pub fn Profile.likeness(a: Profile, b: Profile) -> u64 {
+    let larger = std.num.max(a.size, b.size)
+    if larger == 0 { return 0 }
+    let shared: u64 = 0
+    a.weights.for_each { key, weight =>
+        if b.weights.get_cloned(key) is .Some(other) { shared += std.num.min(weight, other) }
+    }
+    shared * 100 / larger
+}

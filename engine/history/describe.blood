@@ -1,0 +1,86 @@
+namespace history
+
+@derive(Copy)
+pub struct Naming {
+    pub lightweight: bool = false
+    pub first_parent: bool = false
+}
+
+pub struct Nearest {
+    pub name: str
+    pub distance: u64
+    pub object: git.Oid
+}
+
+priv const MAX_TAG_STEPS: u64 = 20_000_000
+
+pub fn Graph.nearest_tag(graph: Graph, tags: Vec<NamedTag>, naming: Naming) -> Option<Nearest> fails { repo.Fault } {
+    let known: Map<u64, u64> = Map.new()
+    for i in 0..tags.len() {
+        if tags[i].kind != .Commit || tags[i].note is .None && !naming.lightweight { continue }
+        let .Some(at) = graph.place(tags[i].id) else { continue }
+        let better = if known.get_cloned(at) is .Some(other) { is_preferred(tags[i], tags[other]) } else { true }
+        if better { known.insert(at, i) }
+    }
+    let found = if naming.first_parent { graph.on_trunk(known) } else { graph.closest(known)? }
+    let .Some((at, distance)) = found else { return .None }
+    let tag = tags[known.get_cloned(at) ?? return .None].clone()
+    let object = if distance == 0 && tag.note is .Some(note) { note.target } else { graph.commits[0].id }
+    .Some(Nearest { name: tag.name, distance, object })
+}
+
+priv fn is_preferred(tag: NamedTag, other: NamedTag) -> bool {
+    let .Some(note) = tag.note else { return other.note is .None && tag.name < other.name }
+    let .Some(rival) = other.note else { return true }
+    let time = note.time ?? 0
+    let earlier = rival.time ?? 0
+    if time == earlier { tag.name < other.name } else { time > earlier }
+}
+
+priv fn Graph.on_trunk(graph: Graph, known: Map<u64, u64>) -> Option<(u64, u64)> {
+    let distance: u64 = 0
+    let next = Option<u64>.Some(0)
+    while next is .Some(at) {
+        if known.contains(at) { return .Some((at, distance)) }
+        distance += 1
+        next = graph.first_parent(at)
+    }
+    .None
+}
+
+priv fn Graph.closest(graph: Graph, known: Map<u64, u64>) -> Option<(u64, u64)> fails { repo.Fault } {
+    let behind = Vec.filled(graph.len(), false)
+    let candidates: Vec<u64> = []
+    for at in 0..graph.len() {
+        if !behind[at] && known.contains(at) { candidates.push(at) }
+        if !behind[at] && !known.contains(at) { continue }
+        for parent in graph.parents(at) { behind[parent] = true }
+    }
+    let marks: Vec<u64> = Vec.filled(graph.len(), 0)
+    let budget = MAX_TAG_STEPS
+    let best: Option<(u64, u64)> = .None
+    for candidate in candidates {
+        let distance = graph.len() - graph.count_ancestors(candidate, mut marks, mut budget)?
+        let closer = if best is .Some((_, shortest)) { distance < shortest } else { true }
+        if closer { best = .Some((candidate, distance)) }
+    }
+    best
+}
+
+priv fn Graph.count_ancestors(graph: Graph, start: u64, mut marks: Vec<u64>, mut budget: u64) -> u64 fails { repo.Fault } {
+    let stamp = start + 1
+    let reached: Vec<u64> = [start]
+    marks[start] = stamp
+    let done: u64 = 0
+    while done < reached.len() {
+        for parent in graph.parents(reached[done]) {
+            if budget == 0 { fail repo.Fault.TooMuch(.TagSearch) }
+            budget -= 1
+            if marks[parent] == stamp { continue }
+            marks[parent] = stamp
+            reached.push(parent)
+        }
+        done += 1
+    }
+    done
+}

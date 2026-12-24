@@ -1,0 +1,233 @@
+namespace history
+
+priv fn id(name: str) -> git.Oid { git.Oid.hash_object(.Sha1, .Blob, name) }
+
+priv fn node(name: str, time: i64, parents: Vec<str>) -> Commit {
+    Commit { id: id(name), tree: id("tree $name"), parents: [id(parent) for parent in parents], time, subject: name.clone() }
+}
+
+priv fn names(graph: Graph) -> str { std.text.join([commit.subject.clone() for commit in graph.commits], " ") }
+
+priv fn at(graph: Graph, name: str) -> u64 { graph.place(id(name)) ?? 999 }
+
+priv fn diamond() -> Graph fails { repo.Fault } {
+    arrange([node("root", 1, []), node("west", 2, ["root"]), node("east", 3, ["root"]), node("tip", 4, ["west", "east"])])?
+}
+
+test "children come before parents, newest first, ties by name" {
+    assert names(diamond()?) == "tip east west root"
+    let skewed = arrange([node("root", 900, []), node("child", 1, ["root"]), node("other", 5, [])])?
+    assert names(skewed) == "other child root"
+    let ties = arrange([node("a", 1, []), node("b", 1, []), node("c", 1, [])])?
+    assert git.Oid.cmp(ties.commits[0].id, ties.commits[1].id) is .Less && git.Oid.cmp(ties.commits[1].id, ties.commits[2].id) is .Less
+}
+
+test "missing parents and circles are reported" {
+    assert (try arrange([node("a", 1, ["b"])])) is .Err(.Missing(_))
+    assert (try arrange([node("a", 1, ["b"]), node("b", 1, ["a"])])) is .Err(.Damaged { .. })
+}
+
+test "two tips split into what each has alone, and their bases" {
+    let graph = arrange([
+        node("root", 1, []), node("x", 2, ["root"]), node("y", 3, ["root"]),
+        node("left", 4, ["x", "y"]), node("right", 5, ["y", "x"]), node("extra", 6, ["right"]),
+    ])?
+    let split = graph.split(at(graph, "left"), at(graph, "extra"))
+    assert split.left == 1 && split.right == 2 && split.shared == 3
+    assert [graph.commits[base].subject.clone() for base in split.bases] == ["y", "x"]
+    let same = graph.split(at(graph, "x"), at(graph, "x"))
+    assert same.left == 0 && same.right == 0 && same.shared == 2 && same.bases == [at(graph, "x")]
+    let apart = arrange([node("a", 1, []), node("b", 2, [])])?
+    assert apart.split(0, 1).bases.is_empty()
+}
+
+test "ranges are read with HEAD for a missing end" {
+    let .Since { old, new } = Range.parse("v1..")? else { fail repo.Fault.BadTerm }
+    assert old == "v1" && new == "HEAD"
+    let .Either { left, right } = Range.parse("...topic")? else { fail repo.Fault.BadTerm }
+    assert left == "HEAD" && right == "topic"
+    assert Range.parse("v1.0")? is .From(_)
+    for text in ["a..b..c", "a....b", "a...b..c"] { assert (try Range.parse(text)) is .Err(.BadRevision { .. }) }
+}
+
+priv fn drawing(graph: Graph, rows: Vec<u64>) -> str {
+    let .Some(diagram) = graph.diagram(rows) else { return "too wide" }
+    let out: Vec<str> = []
+    for row in diagram.rows {
+        out.push(std.text.trim_end(row.dots(diagram.width)))
+        let links = row.links(diagram.width)
+        if !links.is_empty() { out.push(links) }
+    }
+    std.text.join(out, "\n")
+}
+
+test "branches fork into lanes and meet again" {
+    let graph = diamond()?
+    assert drawing(graph, [0, 1, 2, 3]) == "◆\n├─╮\n│ ●\n● │\n╰─┤\n  ●"
+    assert drawing(graph, [1, 2]) == "●\n┆\n●\n┆"
+    let octopus = arrange([node("a", 1, []), node("b", 2, ["a"]), node("c", 3, ["a"]), node("m", 4, ["a", "b", "c"])])?
+    assert drawing(octopus, [0, 1, 2, 3]) == "◆\n├─┬─╮\n│ │ ●\n├─┼─╯\n│ ●\n├─╯\n●"
+}
+
+test "a graph wider than the limit is not drawn" {
+    let commits = [node("p$i", 1, []) for i in 0..70]
+    commits.push(node("wide", 9, ["p$i" for i in 0..70]))
+    let graph = arrange(commits)?
+    assert drawing(graph, [i for i in 0..graph.len()]) == "too wide"
+}
+
+priv fn labelled(graph: Graph, tags: Vec<str>) -> Timeline {
+    let labels: Map<git.Oid, Vec<str>> = Map.new()
+    for tag in tags { labels.push_entry(id(tag), "v-$tag") }
+    Timeline { releases: graph.releases(labels), graph: graph.clone(), labels }
+}
+
+priv fn members(time: Timeline, release: u64) -> str {
+    std.text.join([time.graph.commits[at].subject.clone() for at in time.releases[release].members], " ")
+}
+
+priv fn long_story() -> Graph fails { repo.Fault } {
+    arrange([
+        node("one", 1, []), node("side1", 2, ["one"]), node("two", 3, ["one"]), node("merge", 4, ["two", "side1"]),
+        node("side2", 5, ["side1"]), node("three", 6, ["merge", "side2"]), node("new", 7, ["three"]),
+    ])?
+}
+
+test "each commit belongs to the first release that has it" {
+    let time = labelled(long_story()?, ["one", "merge", "three"])
+    assert time.releases.len() == 4
+    assert members(time, 0) == "new" && members(time, 1) == "three side2" && members(time, 2) == "merge two side1" && members(time, 3) == "one"
+    assert time.releases[0].tags.is_empty() && time.releases[1].tags == ["v-three"] && time.releases[3].base is .None
+    let untagged = labelled(long_story()?, ["side2"])
+    assert untagged.releases.len() == 1 && untagged.releases[0].members.len() == 7
+}
+
+test "a trace leads from a commit to the release that took it in" {
+    let time = labelled(long_story()?, ["one", "merge", "three"])
+    let side = time.trace(id("side1"))?
+    assert side.entry == id("merge").to_hex() && side.tags == ["v-merge"] && side.steps == 1 && side.path == "${id("merge")}^2"
+    assert time.trace(id("two"))?.path == "${id("merge")}~1"
+    let pending = time.trace(id("new"))?
+    assert pending.tags.is_empty() && pending.steps == 0
+    assert (try time.trace(id("elsewhere"))) is .Err(.Outside(_))
+}
+
+priv fn note(name: str, commit: str, time: Option<i64>) -> NamedTag {
+    let made: Option<repo.Tag> = if time is .Some(_) { .Some(repo.Tag { time, subject: "", target: id("object of $name") }) } else { .None }
+    NamedTag { name: name.clone(), id: id(commit), kind: .Commit, note: made }
+}
+
+test "the nearest tag is the one with the fewest commits on top" {
+    let graph = long_story()?
+    let tags: Vec<NamedTag> = [note("v1", "one", .Some(1)), note("v2", "merge", .Some(2)), note("s", "side2", .Some(9)), note("light", "three", .None)]
+    let .Some(found) = graph.nearest_tag(tags, Naming {})? else { fail repo.Fault.BadTerm }
+    assert found.name == "v2" && found.distance == 3
+    let .Some(light) = graph.nearest_tag(tags, Naming { lightweight: true })? else { fail repo.Fault.BadTerm }
+    assert light.name == "light" && light.distance == 1
+    let .Some(trunk) = graph.nearest_tag([tags[0].clone(), tags[2].clone()], Naming { first_parent: true })? else { fail repo.Fault.BadTerm }
+    assert trunk.name == "v1" && trunk.distance == 4
+    assert graph.nearest_tag([tags[3].clone()], Naming {})? is .None
+}
+
+test "of two tags on one commit the annotated, later one is used" {
+    let graph = arrange([node("tip", 1, [])])?
+    let tags: Vec<NamedTag> = [note("light", "tip", .None), note("early", "tip", .Some(5)), note("late", "tip", .Some(6)), note("also", "tip", .Some(6))]
+    let .Some(found) = graph.nearest_tag(tags, Naming { lightweight: true })? else { fail repo.Fault.BadTerm }
+    assert found.name == "also" && found.distance == 0 && found.object == id("object of also")
+}
+
+priv fn drawn(mut t: std.Tape) -> Graph fails { repo.Fault } {
+    let commits: Vec<Commit> = []
+    for i in 0..1 + t.pick(14) {
+        let parents: Vec<str> = []
+        for _ in 0..t.pick(3) {
+            if i == 0 { break }
+            let parent = "${t.pick(i)}"
+            if !parents.contains(parent) { parents.push(parent) }
+        }
+        commits.push(node("$i", t.pick(20).to_i64(), parents))
+    }
+    arrange(commits)?
+}
+
+priv fn reached(graph: Graph, start: u64) -> Vec<bool> {
+    let seen = Vec.filled(graph.len(), false)
+    seen[start] = true
+    for at in start..graph.len() { if seen[at] { for parent in graph.parents(at) { seen[parent] = true } } }
+    seen
+}
+
+test "random histories: order, sides, releases and distances hold" {
+    verify.property(seed: 11, trials: 300) { mut t =>
+        let graph = drawn(mut t)?
+        let left = t.pick(graph.len())
+        let right = t.pick(graph.len())
+        let split = graph.split(left, right)
+        let a = reached(graph, left)
+        let b = reached(graph, right)
+        let sound = for at in 0..graph.len() {
+            let side: Side = if a[at] && b[at] { .Both } else if a[at] { .Left } else if b[at] { .Right } else { .Neither }
+            if split.sides[at] != side || graph.leads_to(at, false)[left] != a[at] { break false }
+            if std.slice.any(graph.parents(at), { parent => parent <= at }) { break false }
+        } else { true }
+        sound && releases_hold(graph, t.pick(graph.len()))
+    }
+}
+
+priv fn releases_hold(graph: Graph, tagged: u64) -> bool {
+    let labels: Map<git.Oid, Vec<str>> = Map.new()
+    labels.push_entry(graph.commits[tagged].id, "v1")
+    let time = Timeline { releases: graph.releases(labels), graph: graph.clone(), labels }
+    let count: u64 = 0
+    for release in time.releases {
+        count += release.members.len()
+        let arrivals = graph.arrivals(release)
+        for at in release.members { if !arrivals.contains(at) { return false } }
+    }
+    let known = std.slice.all(reached(graph, 0), { reached => reached })
+    count == reached(graph, 0).fold(0) { sum, reached => sum + if reached { 1 } else { 0 } } && (known || graph.len() > count)
+}
+
+test "a file is followed through moves, edits and a change of type" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let body = "fn wet() {\n    1\n}\n\nfn dry() {\n    0\n}\n"
+        let first = box.save("Write", [.Text { path: "a.blood", text: body.clone() }], [])?
+        let second = box.save("Move", [.Text { path: "src/a.blood", text: body.clone() }], [first])?
+        let third = box.save("Elsewhere", [.Text { path: "src/a.blood", text: body.clone() }, .Text { path: "x", text: "x" }], [second])?
+        let fourth = box.save("Rename and edit", [.Text { path: "src/b.blood", text: body.replace("1\n", "2\n") }, .Text { path: "x", text: "x" }], [third])?
+        box.point("refs/heads/main", fourth)?
+        let r = repo.open("/r")?
+        let versions = follow(mut r, "HEAD", "src/b.blood", .Similar)?
+        assert ["${version.code()} ${version.commit.subject}" for version in versions] == ["R084 Rename and edit", "R100 Move", "A Write"]
+        assert follow(mut r, "HEAD", "src/b.blood", .Exact)?.len() == 1
+        assert (try follow(mut r, "HEAD", "src", .Similar)) is .Err(.NotText(_))
+
+        let text = lines.Text.of(std.bytes.of_str(body.replace("1\n", "2\n")))
+        let origins = blame(mut r, versions, text, 1, 7)?
+        assert [(origin.version, origin.line) for origin in origins] == [(2, 0), (0, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6)]
+        assert blame(mut r, versions, text, 2, 2)?.len() == 1
+        assert (try blame(mut r, versions, text, 7, 8)) is .Err(.BadLines { .. })
+
+        let link = box.save("Link", [.Link { path: "src/b.blood", to: "x" }], [fourth])?
+        box.point("refs/heads/link", link)?
+        assert [version.code() for version in follow(mut r, "link", "src/b.blood", .Similar)?] == ["T"]
+        box.write("shallow", "$third\n")?
+        let cut = repo.open("/r")?
+        assert [version.code() for version in follow(mut cut, "main", "src/b.blood", .Similar)?] == ["R084", "B"]
+    }
+}
+
+test "lines that stayed keep the commit and the place they were written" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let texts = ["a\nb\nc\nd\n", "a\nB\nc\nd\n", "new\na\nB\nd\n", "new\na\nB\nd\nlast"]
+        let tip: Vec<git.Oid> = []
+        for text in texts { tip = [box.save("Edit", [.Text { path: "f", text: text.clone() }], tip)?] }
+        box.point("refs/heads/main", tip[0])?
+        let r = repo.open("/r")?
+        let versions = follow(mut r, "HEAD", "f", .Similar)?
+        let origins = blame(mut r, versions, lines.Text.of(std.bytes.of_str(texts[3])), 1, 5)?
+        assert [(origin.version, origin.line) for origin in origins] == [(1, 0), (3, 0), (2, 1), (3, 3), (0, 4)]
+    }
+}

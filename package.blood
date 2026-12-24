@@ -1,5 +1,5 @@
 Package {
-    name: "lode"
+    name: "lode.cli"
     version: "0.16.0"
     src: "src"
     entry: "lode.main"

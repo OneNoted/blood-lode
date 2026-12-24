@@ -1,0 +1,91 @@
+namespace lines
+
+priv fn text(source: str) -> Text { Text.of(std.bytes.of_str(source)) }
+
+priv fn rebuilt(old: Text, new: Text, spans: Vec<Span>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at: u64 = 0
+    for span in spans {
+        for i in at..span.a { out.push_bytes(old.line(i)) }
+        for i in span.b..span.b + span.add { out.push_bytes(new.line(i)) }
+        at = span.a + span.drop
+    }
+    for i in at..old.len() { out.push_bytes(old.line(i)) }
+    out
+}
+
+test "lines keep their ends, also the last one without any" {
+    let source = text("one\r\ntwo\n\nlast")
+    assert source.len() == 4 && source.line(0).eq(b"one\r\n") && source.line(2).eq(b"\n") && source.line(3).eq(b"last")
+    assert without_end(source.line(0)).eq(b"one") && without_end(source.line(3)).eq(b"last") && without_end(b"a\r").eq(b"a\r")
+    assert text("").len() == 0
+}
+
+test "a zero byte near the start makes a file binary" {
+    assert is_binary(b"a\0b") && !is_binary(b"") && !is_binary(b"\xff\xfe text")
+    let late: Vec<u8> = Vec.filled(9000, 'x')
+    late.push(0)
+    assert !is_binary(late)
+}
+
+test "spans turn the old text into the new one" {
+    verify.property(seed: 7, trials: 300) { mut t =>
+        let words = ["red\n", "green\n", "blue\n", "\n", "sky"]
+        let old = text(std.text.join([words[t.pick(4)].clone() for _ in 0..t.pick(12)], ""))
+        let new = text(std.text.join([words[t.pick(5)].clone() for _ in 0..t.pick(12)], ""))
+        let spans = compare(old.data, new.data)
+        let ordered = for i in 1..spans.len() { if spans[i].a <= spans[i - 1].a + spans[i - 1].drop { break false } } else { true }
+        ordered && rebuilt(old, new, spans) == new.data
+    }
+}
+
+test "hunks join when their context touches" {
+    let far: Vec<Span> = [Span { a: 2, b: 2, drop: 1, add: 1 }, Span { a: 10, b: 10, drop: 0, add: 2 }]
+    let two = hunks(far, 20, 3)
+    assert two == [Hunk { first: 0, stop: 1, left: 0, right: 0, end_left: 6, end_right: 6 }, Hunk { first: 1, stop: 2, left: 7, right: 7, end_left: 13, end_right: 15 }]
+    let near: Vec<Span> = [Span { a: 2, b: 2, drop: 1, add: 1 }, Span { a: 9, b: 9, drop: 1, add: 0 }]
+    assert hunks(near, 11, 3) == [Hunk { first: 0, stop: 2, left: 0, right: 0, end_left: 11, end_right: 10 }]
+    assert hunks([], 5, 3).is_empty()
+}
+
+test "likeness counts the lines two texts share" {
+    let profile = Profile.of(b"a\na\nb\n")
+    assert profile.size == 6 && profile.likeness(Profile.of(b"a\nb\nc\n")) == 66 && profile.likeness(profile) == 100
+    assert Profile.empty().likeness(Profile.empty()) == 0
+    let long: Vec<u8> = Vec.filled(200, 'q')
+    assert Profile.of(long).likeness(Profile.of(long[..100])) == 32
+}
+
+priv fn paired(old: str, new: str) -> Vec<Pair> {
+    let a = text(old)
+    let b = text(new)
+    let effort = Effort.new()
+    pairs(a, b, compare(a.data, b.data), mut effort)
+}
+
+test "a pair marks the words that changed" {
+    assert paired("let rain = old + 1\n", "let rain = fresh + 1\n") == [Pair { left: 0, right: 0, edits: [Span { a: 11, b: 11, drop: 3, add: 5 }] }]
+    assert paired("été = 1\n", "été = 22\n")[0].edits == [Span { a: 8, b: 8, drop: 1, add: 2 }]
+    assert paired("total(a,b)\n", "total(a,c)\n")[0].edits == [Span { a: 8, b: 8, drop: 1, add: 1 }]
+    assert paired("read_two(value)", "read_ten(value)")[0].edits[0].drop == 8
+}
+
+test "only related lines are paired, in their order" {
+    let found = paired("let first = read(a)\nlet second = read(b)\n", "let first = read(aa)\nprint(everything)\nlet second = read(bb)\n")
+    assert [(pair.left, pair.right) for pair in found] == [(0, 0), (1, 2)]
+    assert paired("alpha beta\n", "one(two)\n").is_empty()
+    assert paired("  a\n", "a\n")[0].edits == [Span { a: 0, b: 0, drop: 2, add: 0 }]
+}
+
+test "line ends are not words" {
+    let found = paired("same words\r\n", "same words\n")
+    assert found.len() == 1 && found[0].edits.is_empty()
+}
+
+test "pairing gives up on blocks and lines that are too large" {
+    let old = std.text.repeat("one line of many\n", 40)
+    let new = std.text.repeat("one row of many\n", 40)
+    assert paired(old, new).is_empty()
+    let wide = std.text.repeat("x ", 600)
+    assert paired("$wide 1\n", "$wide 2\n").is_empty()
+}

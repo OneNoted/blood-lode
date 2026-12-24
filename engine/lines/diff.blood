@@ -1,0 +1,58 @@
+namespace lines
+
+@derive(Copy, Eq, std.Json)
+pub struct Span {
+    pub a: u64
+    pub b: u64
+    pub drop: u64
+    pub add: u64
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Hunk {
+    pub first: u64
+    pub stop: u64
+    pub left: u64
+    pub right: u64
+    pub end_left: u64
+    pub end_right: u64
+}
+
+pub fn compare(old: [u8], new: [u8]) -> Vec<Span> {
+    let spans: Vec<Span> = []
+    for edit in diff.diff_lines(old, new) {
+        if edit.op == .Equal { continue }
+        let last = spans.len()
+        if last > 0 && spans[last - 1].a + spans[last - 1].drop == edit.a_start && spans[last - 1].b + spans[last - 1].add == edit.b_start {
+            spans[last - 1].drop += edit.a_len
+            spans[last - 1].add += edit.b_len
+        } else {
+            spans.push(Span { a: edit.a_start, b: edit.b_start, drop: edit.a_len, add: edit.b_len })
+        }
+    }
+    spans
+}
+
+pub fn added(spans: Vec<Span>) -> u64 { spans.fold(0) { total, span => total + span.add } }
+
+pub fn removed(spans: Vec<Span>) -> u64 { spans.fold(0) { total, span => total + span.drop } }
+
+pub fn hunks(spans: Vec<Span>, old_lines: u64, context: u64) -> Vec<Hunk> {
+    let result: Vec<Hunk> = []
+    let next: u64 = 0
+    while next < spans.len() {
+        let first = next
+        next += 1
+        while next < spans.len() && spans[next].a <= spans[next - 1].a + spans[next - 1].drop + context * 2 { next += 1 }
+        let start = spans[first]
+        let last = spans[next - 1]
+        let lead = std.num.min(start.a, context)
+        let tail = std.num.min(old_lines - last.a - last.drop, context)
+        result.push(Hunk {
+            first, stop: next,
+            left: start.a - lead, right: start.b - lead,
+            end_left: last.a + last.drop + tail, end_right: last.b + last.add + tail,
+        })
+    }
+    result
+}

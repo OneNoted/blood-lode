@@ -1,0 +1,143 @@
+namespace lines
+
+@derive(Eq, std.Json)
+pub struct Pair {
+    pub left: u64
+    pub right: u64
+    pub edits: Vec<Span>
+}
+
+@derive(Copy)
+pub struct Effort {
+    priv comparisons: u64 = 200_000
+    priv bytes: u64 = 8_388_608
+    priv marks: u64 = 100_000
+}
+
+pub fn Effort.new() -> Effort { Effort {} }
+
+priv const MAX_BLOCK: u64 = 1024
+priv const MAX_LINE: u64 = 1024
+priv const ENOUGH_ALIKE: u64 = 35
+
+priv struct Words {
+    line: Vec<u8>
+    ends: Vec<u64>
+    profile: Profile
+}
+
+pub fn is_word(byte: u8) -> bool {
+    byte >= 'a' && byte <= 'z' || byte >= 'A' && byte <= 'Z' || byte >= '0' && byte <= '9' || byte == '_'
+}
+
+priv fn Words.of(source: [u8]) -> Words {
+    let line = without_end(source)
+    let words = Words { line: line.to_vec(), ends: [], profile: Profile.empty() }
+    let at: u64 = 0
+    while at < line.len() {
+        let from = at
+        let first = line[at]
+        at += 1
+        if is_word(first) || first >= 128 {
+            while at < line.len() && (is_word(line[at]) || line[at] >= 128) { at += 1 }
+            words.profile.weigh(line[from..at], std.num.min(at - from, 8))
+        } else if first == ' ' || first == '\t' {
+            while at < line.len() && line[at] == first { at += 1 }
+        }
+        words.ends.push(at)
+    }
+    words
+}
+
+priv fn Words.start(words: Words, i: u64) -> u64 { if i == 0 { 0 } else { words.ends[i - 1] } }
+
+priv fn Words.one_per_line(words: Words) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..words.ends.len() {
+        out.push_bytes(words.line[words.start(i)..words.ends[i]])
+        out.push('\n')
+    }
+    out
+}
+
+priv fn Words.edits(old: Words, new: Words) -> Vec<Span> {
+    let result: Vec<Span> = []
+    for span in compare(old.one_per_line(), new.one_per_line()) {
+        let a = old.start(span.a)
+        let b = new.start(span.b)
+        result.push(Span { a, b, drop: old.start(span.a + span.drop) - a, add: new.start(span.b + span.add) - b })
+    }
+    result
+}
+
+priv fn Words.affinity(old: Words, new: Words) -> u64 {
+    if std.bytes.eq(trimmed(old.line), trimmed(new.line)) { return 100 }
+    let likeness = old.profile.likeness(new.profile)
+    if likeness < ENOUGH_ALIKE { 0 } else { likeness }
+}
+
+priv fn trimmed(line: [u8]) -> [u8] {
+    let from: u64 = 0
+    let to = line.len()
+    while from < to && line[from] <= ' ' { from += 1 }
+    while to > from && line[to - 1] <= ' ' { to -= 1 }
+    line[from..to]
+}
+
+pub fn pairs(old: Text, new: Text, spans: Vec<Span>, mut effort: Effort) -> Vec<Pair> {
+    let result: Vec<Pair> = []
+    for span in spans {
+        let cells = span.drop * span.add
+        if cells == 0 || cells > MAX_BLOCK || cells > effort.comparisons { continue }
+        effort.comparisons -= cells
+        let .Some(before) = words_of(old, span.a, span.drop, mut effort) else { continue }
+        let .Some(after) = words_of(new, span.b, span.add, mut effort) else { continue }
+        for (i, j) in best_pairs(before, after) {
+            let edits = before[i].edits(after[j])
+            if edits.len() >= effort.marks { return result }
+            effort.marks -= edits.len() + 1
+            result.push(Pair { left: span.a + i, right: span.b + j, edits })
+        }
+    }
+    result
+}
+
+priv fn words_of(text: Text, from: u64, count: u64, mut effort: Effort) -> Option<Vec<Words>> {
+    let found: Vec<Words> = []
+    for i in from..from + count {
+        let line = text.line(i)
+        if line.len() > MAX_LINE || line.len() > effort.bytes { return .None }
+        effort.bytes -= line.len()
+        found.push(Words.of(line))
+    }
+    .Some(found)
+}
+
+priv fn best_pairs(old: Vec<Words>, new: Vec<Words>) -> Vec<(u64, u64)> {
+    let width = new.len() + 1
+    let scores: Vec<u64> = Vec.filled((old.len() + 1) * width, 0)
+    let gains: Vec<u64> = Vec.filled(scores.len(), 0)
+    for i in 1..=old.len() {
+        for j in 1..width {
+            let at = i * width + j
+            gains[at] = old[i - 1].affinity(new[j - 1])
+            let skipped = std.num.max(scores[at - 1], scores[at - width])
+            let paired = scores[at - width - 1] + gains[at]
+            if paired <= skipped { gains[at] = 0 }
+            scores[at] = std.num.max(paired, skipped)
+        }
+    }
+    let found: Vec<(u64, u64)> = []
+    let i = old.len()
+    let j = new.len()
+    while i > 0 && j > 0 {
+        let at = i * width + j
+        if gains[at] > 0 {
+            i -= 1
+            j -= 1
+            found.push((i, j))
+        } else if scores[at] == scores[at - width] { i -= 1 } else { j -= 1 }
+    }
+    found.reverse()
+    found
+}

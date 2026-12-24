@@ -1,0 +1,139 @@
+namespace history
+
+pub struct Release {
+    pub tip: u64
+    pub base: Option<u64>
+    pub tags: Vec<str>
+    pub members: Vec<u64>
+}
+
+pub struct Timeline {
+    pub graph: Graph
+    pub releases: Vec<Release>
+    pub labels: Map<git.Oid, Vec<str>>
+}
+
+@derive(Copy)
+pub struct Arrival {
+    pub entry: u64
+    pub child: Option<u64>
+    pub arm: u64
+    pub steps: u64
+}
+
+@derive(std.Json)
+pub struct Trace {
+    pub commit: str
+    pub entry: str
+    pub release: str
+    pub tags: Vec<str>
+    pub path: str
+    pub steps: u64
+}
+
+pub fn timeline(mut r: repo.Repository, tip: str) -> Timeline needs { std.sys.Fs } fails { repo.Fault } {
+    let graph = from(mut r, tip)?
+    let labels = release_names(tags(mut r)?)
+    Timeline { releases: graph.releases(labels), graph, labels }
+}
+
+pub fn Graph.releases(graph: Graph, labels: Map<git.Oid, Vec<str>>) -> Vec<Release> {
+    let releases: Vec<Release> = []
+    let next: Option<u64> = if graph.len() == 0 { .None } else { .Some(0) }
+    while next is .Some(at) {
+        let tags = labels.get_cloned(graph.commits[at].id) ?? []
+        if releases.is_empty() || !tags.is_empty() {
+            if !releases.is_empty() { releases[releases.len() - 1].base = .Some(at) }
+            releases.push(Release { tip: at, base: .None, tags, members: [] })
+        }
+        next = graph.first_parent(at)
+    }
+    let owner: Vec<Option<u64>> = Vec.filled(graph.len(), .None)
+    let slot = releases.len()
+    while slot > 0 {
+        slot -= 1
+        graph.claim(releases[slot].tip, slot, mut owner)
+    }
+    for at in 0..graph.len() { if owner[at] is .Some(slot) { releases[slot].members.push(at) } }
+    releases
+}
+
+priv fn Graph.claim(graph: Graph, tip: u64, slot: u64, mut owner: Vec<Option<u64>>) {
+    let waiting: Vec<u64> = [tip]
+    while (try waiting.pop()).ok() is .Some(at) {
+        if owner[at] is .Some(_) { continue }
+        owner[at] = .Some(slot)
+        for parent in graph.parents(at) { waiting.push(parent) }
+    }
+}
+
+pub fn Graph.arrivals(graph: Graph, release: Release) -> Map<u64, Arrival> {
+    let inside: Set<u64> = Set.new()
+    for at in release.members { inside.insert(at) }
+    let trunk: Vec<u64> = []
+    let next = Option<u64>.Some(release.tip)
+    while next is .Some(at) && inside.contains(at) {
+        trunk.push(at)
+        next = graph.first_parent(at)
+    }
+    let arrivals: Map<u64, Arrival> = Map.new()
+    let steps = trunk.len()
+    while steps > 0 {
+        steps -= 1
+        let entry = trunk[steps]
+        arrivals.insert(entry, Arrival { entry, child: if steps == 0 { .None } else { .Some(trunk[steps - 1]) }, arm: if steps == 0 { 0 } else { 1 }, steps })
+        let waiting: Vec<u64> = [entry]
+        let done: u64 = 0
+        while done < waiting.len() {
+            let child = waiting[done]
+            done += 1
+            let distance = if arrivals.get_view(child) is .Some(known) { known.steps + 1 } else { continue }
+            let parents = graph.parents(child)
+            for arm in 0..parents.len() {
+                if !inside.contains(parents[arm]) || arrivals.contains(parents[arm]) { continue }
+                arrivals.insert(parents[arm], Arrival { entry, child: .Some(child), arm: arm + 1, steps: distance })
+                waiting.push(parents[arm])
+            }
+        }
+    }
+    arrivals
+}
+
+pub fn Timeline.trace(time: Timeline, id: git.Oid) -> Trace fails { repo.Fault } {
+    let at = time.graph.place(id) ?? fail repo.Fault.Outside(id)
+    for release in time.releases {
+        if !release.members.contains(at) { continue }
+        let arrivals = time.graph.arrivals(release)
+        let .Some(arrival) = arrivals.get_view(at) else { break }
+        return Trace {
+            commit: id.to_hex(),
+            entry: time.graph.commits[arrival.entry].id.to_hex(),
+            release: time.graph.commits[release.tip].id.to_hex(),
+            tags: release.tags.clone(),
+            path: "${time.graph.commits[release.tip].id}${route(arrivals, at)}",
+            steps: arrival.steps,
+        }
+    }
+    fail repo.Fault.Outside(id)
+}
+
+priv fn route(arrivals: Map<u64, Arrival>, start: u64) -> str {
+    let arms: Vec<u64> = []
+    let at = start
+    while arrivals.get_view(at) is .Some(step) {
+        let .Some(child) = step.child else { break }
+        arms.push(step.arm)
+        at = child
+    }
+    let out = ""
+    while (try arms.pop()).ok() is .Some(arm) {
+        if arm != 1 { out.push("^$arm"); continue }
+        let run: u64 = 1
+        while arms.len() > 0 && arms[arms.len() - 1] == 1 {
+            arms.truncate(arms.len() - 1)
+            run += 1
+        }
+        out.push("~$run")
+    }
+    out
+}

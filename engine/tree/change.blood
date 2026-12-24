@@ -1,0 +1,125 @@
+namespace tree
+
+pub enum Change {
+    Added { after: Entry }
+    Deleted { before: Entry }
+    Modified { before: Entry, after: Entry }
+    Retyped { before: Entry, after: Entry }
+    Renamed { before: Entry, after: Entry, percent: u64 }
+}
+
+pub fn Change.before(change: Change) -> Option<view Entry> {
+    match change {
+        .Added { .. } => .None,
+        .Deleted { before } | .Modified { before, .. } | .Retyped { before, .. } | .Renamed { before, .. } => .Some(before),
+    }
+}
+
+pub fn Change.after(change: Change) -> Option<view Entry> {
+    match change {
+        .Deleted { .. } => .None,
+        .Added { after } | .Modified { after, .. } | .Retyped { after, .. } | .Renamed { after, .. } => .Some(after),
+    }
+}
+
+pub fn Change.origin(change: Change) -> Option<Entry> {
+    match change {
+        .Modified { before, .. } | .Renamed { before, .. } => .Some(before.clone()),
+        .Added { .. } | .Deleted { .. } | .Retyped { .. } => .None,
+    }
+}
+
+pub fn Change.path(change: Change) -> str {
+    match change {
+        .Deleted { before } => before.path.clone(),
+        .Added { after } | .Modified { after, .. } | .Retyped { after, .. } | .Renamed { after, .. } => after.path.clone(),
+    }
+}
+
+pub fn Change.code(change: Change) -> str {
+    match change {
+        .Added { .. } => "A",
+        .Deleted { .. } => "D",
+        .Modified { .. } => "M",
+        .Retyped { .. } => "T",
+        .Renamed { percent, .. } => if percent < 100 { "R0$percent" } else { "R100" },
+    }
+}
+
+pub fn Change.touches(change: Change, path: str) -> bool {
+    if change.before() is .Some(entry) && is_inside(entry.path, path) { return true }
+    if change.after() is .Some(entry) && is_inside(entry.path, path) { return true }
+    false
+}
+
+priv struct Pair { before: Option<Entry>, after: Option<Entry> }
+
+pub fn compare(mut r: repo.Repository, old: Option<git.Oid>, new: Option<git.Oid>, path: str) -> Vec<Change> needs { std.sys.Fs } fails { repo.Fault } {
+    let changes: Vec<Change> = []
+    if old == new { return changes }
+    let waiting = paired(start(mut r, old, path)?, start(mut r, new, path)?)
+    while (try waiting.pop()).ok() is .Some(pair) {
+        if pair.is_folder() {
+            let before = children(mut r, pair.before)?
+            let after = children(mut r, pair.after)?
+            waiting.append_move(paired(before, after))
+            if waiting.len() > repo.MAX_FILES { fail repo.Fault.TooMuch(.Files) }
+        } else if between(pair.before, pair.after) is .Some(change) {
+            changes.push(change)
+            if changes.len() > repo.MAX_FILES { fail repo.Fault.TooMuch(.Changes) }
+        }
+    }
+    changes
+}
+
+pub fn between(before: Option<Entry>, after: Option<Entry>) -> Option<Change> {
+    let .Some(old) = before else {
+        let .Some(new) = after else { return .None }
+        return .Some(.Added(new.clone()))
+    }
+    let .Some(new) = after else { return .Some(.Deleted(old.clone())) }
+    let from = old.mode.in_diffs()
+    let to = new.mode.in_diffs()
+    if from == to && old.id == new.id { return .None }
+    if from.is_file() != to.is_file() || !from.is_file() && from != to { return .Some(.Retyped { before: old.clone(), after: new.clone() }) }
+    .Some(.Modified { before: old.clone(), after: new.clone() })
+}
+
+priv fn start(mut r: repo.Repository, root: Option<git.Oid>, path: str) -> Vec<Entry> needs { std.sys.Fs } fails { repo.Fault } {
+    let .Some(id) = root else { return [] }
+    let .Some(entry) = find(mut r, id, path)? else { return [] }
+    [entry]
+}
+
+priv fn children(mut r: repo.Repository, folder: Option<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { repo.Fault } {
+    let .Some(parent) = folder else { return [] }
+    check_depth(parent.path)?
+    [Entry { path: joined(parent.path, child.path), mode: child.mode, id: child.id } for child in r.folder(parent.id)?]
+}
+
+priv fn Pair.is_folder(pair: Pair) -> bool {
+    if pair.before is .Some(entry) { return entry.mode is .Folder }
+    if pair.after is .Some(entry) { return entry.mode is .Folder }
+    false
+}
+
+priv fn paired(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Pair> {
+    let pairs: Vec<Pair> = []
+    let i = old.len()
+    let j = new.len()
+    while i > 0 || j > 0 {
+        let side: Ordering = if i == 0 { .Less } else if j == 0 { .Greater } else { order(old[i - 1], new[j - 1]) }
+        let before: Option<Entry> = if side is .Less { .None } else { i -= 1; .Some(old[i].clone()) }
+        let after: Option<Entry> = if side is .Greater { .None } else { j -= 1; .Some(new[j].clone()) }
+        if before == after { continue }
+        pairs.push(Pair { before, after })
+    }
+    pairs
+}
+
+pub fn changes_between(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Change> {
+    let changes: Vec<Change> = []
+    for pair in paired(old, new) { if between(pair.before, pair.after) is .Some(change) { changes.push(change) } }
+    changes.reverse()
+    changes
+}
