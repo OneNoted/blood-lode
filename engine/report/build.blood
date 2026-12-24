@@ -26,7 +26,7 @@ pub fn explore(mut r: repo.Repository, tip: str, move request: Request) -> Repor
     let editions: Vec<Edition> = []
     let builder = Builder { pool: Pool.new(request.redact), commits: request.commits, request }
     for release in time.releases {
-        if editions.len() == builder.request.releases || !editions.is_empty() && builder.is_full() { break }
+        if !editions.is_empty() && (editions.len() >= builder.request.releases || builder.is_full()) { break }
         editions.push(builder.edition(mut r, time, release)?)
     }
     let report = builder.finish(r, move editions)?

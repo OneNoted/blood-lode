@@ -102,6 +102,8 @@ test "mistakes are named and set the status" {
         let _ = station()?
         assert shown("log nope")? == "1 lode: no branch, tag or commit is called nope\n"
         assert shown("cat main:nope")? == "1 lode: there is no nope in this version\n" && shown("blame src")? == "1 lode: src is not a text file\n"
+        for line in ["diff v1 main nope", "grep x --path nope", "symbols main nope"] { assert shown(line)? == "1 lode: there is no nope in this version\n" }
+        assert shown("diff v1 main src -f names")? == "A\tsrc/rain.blood\n" && shown("explore --json -n 0")?.contains("\"releases\":[{")
         assert shown("grep x --path ../y")? == "1 lode: ../y is not a path inside a repository\n"
         assert status("blame README -L 3,1") == 2 && status("grep x -c -l") == 2 && status("log -n many") == 2 && status("") == 2
         assert start(["-C", "/nowhere", "log"]) == 1 && status("--version") == 0

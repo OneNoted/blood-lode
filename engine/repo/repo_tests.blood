@@ -166,7 +166,8 @@ test "revisions are read step by step" {
     assert steps == [.Parent(2), .Ancestor(3), .Kind(.Tree), .Untagged]
     let .Staged { stage, path: file } = Revision.parse(":2:src/x")? else { fail Fault.BadTerm }
     assert stage == 2 && file == "src/x"
-    for text in ["", "^", "~1", "a^{", "a^{word}", "a~99999999999999999999", "a~2000000", "a^x", "a@{1}", ":/fix", ":4:x"] {
+    assert said(try Revision.parse("")) == "cannot read the revision \"\": it is empty"
+    for text in ["^", "~1", "a^{", "a^{word}", "a~99999999999999999999", "a~2000000", "a^x", "a@{1}", ":/fix", ":4:x"] {
         assert said(try Revision.parse(text)).starts_with("cannot read the revision $text")
     }
 }

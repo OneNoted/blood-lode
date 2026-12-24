@@ -23,7 +23,12 @@ pub fn save(found: report.Report, form: Form, output: Option<str>) needs { std.s
     }
     let target = output ?? if form is .Page { name } { name.clone() } else { "-" }
     if target == "-" { return print(std.bytes.of_str(text))? }
-    std.sys.Fs.write_atomic(target, text) catch { error => fail repo.Fault.Io(error) }
+    write(target, text) catch { error => fail repo.Fault.Io(error) }
     let commits = found.releases.fold(0) { sum, edition => sum + edition.commits.len() }
     std.sys.Stdio.eprintln("Wrote $target: ${found.releases.len()} of ${found.total_releases} releases, $commits of ${found.total_commits} commits, ${text.len() / 1024} KB")
+}
+
+priv fn write(target: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let ordinary = !std.sys.Fs.exists(target)? || std.sys.Fs.stat(target)?.kind is .File
+    if ordinary { std.sys.Fs.write_atomic(target, text)? } else { std.sys.Fs.write(target, std.bytes.of_str(text))? }
 }

@@ -12,7 +12,7 @@ priv const MAX_STEPS: u64 = 128
 priv const MAX_ANCESTORS: u64 = 1_000_000
 
 pub fn Revision.parse(text: str) -> Revision fails { Fault } {
-    if text.is_empty() { fail Fault.BadRevision { text: "", why: "it is empty" } }
+    if text.is_empty() { fail Fault.BadRevision { text: "\"\"", why: "it is empty" } }
     let colon = std.bytes.find_byte(text, 0, text.len(), ':')
     if colon == 0 { return staged(text)? }
     let path: Option<str> = if colon < text.len() { .Some(text[colon + 1..].clone()) } else { .None }

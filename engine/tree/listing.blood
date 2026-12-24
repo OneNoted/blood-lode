@@ -17,6 +17,11 @@ pub fn get(mut r: repo.Repository, root: git.Oid, path: str) -> Entry needs { st
     find(mut r, root, path)? ?? fail repo.Fault.NoPath(path.clone())
 }
 
+pub fn check(mut r: repo.Repository, roots: Vec<Option<git.Oid>>, path: str) needs { std.sys.Fs } fails { repo.Fault } {
+    for root in roots { if root is .Some(id) && find(mut r, id, path)? is .Some(_) { return } }
+    fail repo.Fault.NoPath(path.clone())
+}
+
 pub fn list(mut r: repo.Repository, root: git.Oid, path: str) -> Vec<Entry> needs { std.sys.Fs } fails { repo.Fault } {
     let files: Vec<Entry> = []
     let waiting: Vec<Entry> = []

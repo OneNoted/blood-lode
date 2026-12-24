@@ -50,6 +50,7 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
             let old = version(mut r, versions.old)?
             let new = version(mut r, versions.new)?
             let path = inside(versions.path)?
+            if !path.is_empty() { tree.check(mut r, [old, new], path)? }
             let changes = tree.compare(mut r, old, new, "")?
             print(changed(mut r, changes, path, style.format, style.renames.renames, style.zero.ending())?)?
         },
@@ -58,7 +59,9 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
         .Grep { text, start, count, files } => {
             let root = r.root(r.resolve(start.rev)?)?
             let listing: search.Listing = if count { .Counts } else if files { .Files } else { .Lines }
-            print(search.grep(mut r, root, inside(text.path)?, text.term()?, listing)?)?
+            let path = inside(text.path)?
+            tree.check(mut r, [.Some(root)], path)?
+            print(search.grep(mut r, root, path, text.term()?, listing)?)?
         },
         .Pickaxe { text, span, lines, commits, first_parent } => {
             let looked = search.Pickaxe { term: text.term()?, look: if lines { .Lines } else { .Counts }, path: inside(text.path)?, commits_only: commits }

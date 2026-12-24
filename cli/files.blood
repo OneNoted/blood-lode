@@ -57,7 +57,9 @@ pub fn blame(mut r: repo.Repository, path: str, tip: str, renames: tree.Renames,
 
 pub fn symbols(mut r: repo.Repository, rev: str, path: str) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
     let out: Vec<u8> = []
-    for file in tree.list(mut r, r.root(r.resolve(rev)?)?, path)? {
+    let root = r.root(r.resolve(rev)?)?
+    tree.check(mut r, [.Some(root)], path)?
+    for file in tree.list(mut r, root, path)? {
         if !is_blood(file) { continue }
         for item in outlined(mut r, file)?.items {
             out.push_str("${tree.quoted(file.path)}\t${item.line}\t${item.last}\t${item.kind.word()}\t${item.name}\t${item.signature}\n")
