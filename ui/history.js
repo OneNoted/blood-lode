@@ -1,5 +1,5 @@
 function scopeIndices(release) {
-  return report.scope?release.focus.members:release.commits.map((_,i)=>i)
+  return release.focus?release.focus.members:release.commits.map((_,i)=>i)
 }
 function historyRail() {
   const nav=$("timeline")
@@ -31,7 +31,7 @@ function historyRail() {
       step.title=short(c.id)+" · "+c.subject
       box.append(step)
     })
-    if (r.commits.length>visible.size) box.append(action("more","All "+unit(r.commits.length,"commit"),()=>navigate(i,"Commits")))
+    if (r.commits.length>visible.size) box.append(action("more","All "+unit(r.commits.length+r.hidden,"commit"),()=>navigate(i,"Commits")))
     row.append(box)
   })
   nav.querySelector(".current")?.scrollIntoView({block:"nearest",inline:"center"})
@@ -99,7 +99,7 @@ function overview() {
   $("tabs").replaceChildren()
   modes.forEach((name,i)=>{
     const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:""),["diff","clock","code","tag","file"][i])
-    if (name!=="Notes") b.append(put("span","badge",count([changes.files.length,r.commits.length,r.files.length,report.symbols[state.r].events.length][i])))
+    if (name!=="Notes") b.append(put("span","badge",count([changes.files.length,r.commits.length+r.hidden,r.files.length,report.symbols[state.r].events.length][i])))
     if (name===state.tab) b.setAttribute("aria-current","page")
     $("tabs").append(b)
   })
@@ -195,7 +195,7 @@ function paths(scroll=false,page=0) {
       const title=put("span","filename",item.subject)
       title.append(put("small","",short(item.id)+" · "+stamp(item,false)))
       const diagram=entry().diagram
-      if (!q && diagram.width>0 && diagram.width<=8) {
+      if (!q && diagram && diagram.width<=8) {
         b.classList.add("routed")
         b.append(trackGraphic(diagram,i),title)
       } else b.append(icon("commit"),title)
@@ -211,6 +211,7 @@ function paths(scroll=false,page=0) {
     nav.append(b)
   }
   if (start+size<matches.length) nav.append(pageLink(false))
+  else if (state.tab==="Commits" && entry().hidden) nav.append(put("p","quiet",unit(entry().hidden,"older commit")+" not in this page"))
   if (!scroll) nav.scrollTop=nav.scrollLeft=0
   if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
   if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest",inline:"center"})
@@ -293,12 +294,12 @@ function notePaths() {
   box.replaceChildren()
   const card=report.notes[state.r]
   const pack=card.package
-  if (pack.current.status==="found") {
+  if (pack.current) {
     const info=put("section","package")
     info.append(put("h2","",pack.current.name))
     const version=pack.current.version||"Unversioned"
     info.append(put("strong","",version))
-    if (pack.prior.version && pack.change!=="same") {
+    if (pack.prior?.version && pack.change!=="same") {
       info.append(put("small","",pack.change+" from "+pack.prior.version))
     }
     const deps=pack.current.dependencies
@@ -324,7 +325,7 @@ function notePaths() {
   }
 }
 function inlineText(node,text) {
-  const pieces=text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+  const pieces=text.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,"$1").split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
   pieces.forEach((s,i)=>{
     if (i%2===0) node.append(s)
     else if (s.startsWith("`")) node.append(put("code","",s.slice(1,-1)))

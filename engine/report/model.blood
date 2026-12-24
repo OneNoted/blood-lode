@@ -1,0 +1,188 @@
+namespace report
+
+pub const NOTHING: u64 = 0
+
+@derive(std.Json)
+pub struct Report {
+    pub title: str
+    pub scope: str
+    pub tip: str
+    pub total_releases: u64
+    pub total_commits: u64
+    pub shallow: bool
+    pub redacted: u64
+    pub omitted: u64
+    pub comparison: Option<Comparison>
+    pub releases: Vec<Edition>
+    pub activity: Vec<Activity>
+    pub history: Past
+    pub outlines: Vec<Option<Contents>>
+    pub symbols: Vec<Declarations>
+    pub notes: Vec<Card>
+    pub bodies: Vec<Body>
+}
+
+@derive(std.Json)
+pub struct Edition {
+    pub id: str
+    pub base: Option<str>
+    pub time: i64
+    pub subject: str
+    pub tags: Vec<str>
+    pub files: Vec<File>
+    pub changes: Changes
+    pub commits: Vec<Member>
+    pub hidden: u64
+    pub diagram: Option<history.Diagram>
+    pub focus: Option<Focus>
+    pub languages: Vec<Language>
+}
+
+@derive(std.Json)
+pub struct Member {
+    pub id: str
+    pub parents: Vec<str>
+    pub subject: str
+    pub time: i64
+    pub tags: Vec<str>
+    pub changes: Changes
+    pub arrival: Arrival
+}
+
+@derive(std.Json)
+pub struct Arrival {
+    pub entry: str
+    pub child: Option<str>
+    pub arm: u64
+    pub steps: u64
+}
+
+@derive(std.Json)
+pub struct File {
+    pub path: str
+    pub mode: str
+    pub source: u64
+    pub lang: str
+}
+
+@derive(std.Json)
+pub struct Changes {
+    pub files: Vec<FileChange>
+    pub added: u64
+    pub removed: u64
+    pub unavailable: u64
+}
+
+@derive(std.Json)
+pub struct FileChange {
+    pub code: str
+    pub path: str
+    pub prior: Option<str>
+    pub mode: Option<str>
+    pub prior_mode: Option<str>
+    pub lang: str
+    pub from: u64
+    pub to: u64
+    pub status: State
+    pub added: u64
+    pub removed: u64
+    pub spans: Vec<lines.Span>
+    pub hunks: Vec<lines.Hunk>
+    pub pairs: Vec<lines.Pair>
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum State { Empty, Text, Binary, Large, Capacity, Module, Same, Masked }
+
+@derive(std.Json)
+pub struct Body {
+    pub id: str
+    pub status: State
+    pub bytes: u64
+    pub lines: u64
+    pub redacted: u64
+    pub text: str
+}
+
+@derive(std.Json)
+pub struct Language {
+    pub name: str
+    pub files: u64
+    pub lines: u64
+}
+
+@derive(std.Json)
+pub struct Focus { pub status: Fate, pub members: Vec<u64> }
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Fate { Changed, Removed, Reverted, Unchanged, Absent }
+
+@derive(Copy, std.Json)
+pub struct Activity {
+    pub release: u64
+    pub first: u64
+    pub stop: u64
+    pub samples: u64
+    pub added: u64
+    pub removed: u64
+}
+
+@derive(std.Json)
+pub struct Comparison {
+    pub mode: Base
+    pub common: u64
+    pub bases: Vec<str>
+    pub sides: Vec<str>
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Base { Direct, Fork }
+
+@derive(std.Json)
+pub struct Contents { pub status: Reading, pub items: Vec<outline.Definition> }
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Reading { Indexed, Filtered, Incomplete, Capacity }
+
+@derive(std.Json)
+pub struct Declarations { pub events: Vec<outline.Event>, pub skipped: u64 }
+
+pub fn Edition.active(edition: Edition) -> Vec<u64> {
+    if edition.focus is .Some(focus) { focus.members.clone() } else { [i for i in 0..edition.commits.len()] }
+}
+
+pub fn language(path: str) -> str {
+    let name = std.text.ascii_lower_str(tree.file_name(path))
+    let ending = std.text.rsplit_once(name, ".") ?? return if name == "makefile" { "Make" } else { "Other" }
+    match ending.after {
+        "blood" => "Blood",
+        "c" | "h" => "C",
+        "cc" | "cpp" | "cxx" | "hpp" => "C++",
+        "cs" => "C#",
+        "css" | "scss" => "CSS",
+        "go" => "Go",
+        "html" | "htm" => "HTML",
+        "java" => "Java",
+        "js" | "mjs" | "cjs" | "jsx" => "JavaScript",
+        "json" => "JSON",
+        "kt" => "Kotlin",
+        "lua" => "Lua",
+        "md" | "markdown" => "Markdown",
+        "nix" => "Nix",
+        "py" => "Python",
+        "rb" => "Ruby",
+        "rs" => "Rust",
+        "sh" | "bash" | "zsh" | "fish" => "Shell",
+        "sql" => "SQL",
+        "swift" => "Swift",
+        "toml" => "TOML",
+        "ts" | "mts" | "tsx" => "TypeScript",
+        "yaml" | "yml" => "YAML",
+        "zig" => "Zig",
+        _ => "Other",
+    }
+}

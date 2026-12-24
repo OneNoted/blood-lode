@@ -1,0 +1,186 @@
+namespace report
+
+priv fn told(notes: Vec<Note>) -> str {
+    std.text.join(["${std.json.encode(note.kind).replace("\"", "")} ${note.line} ${note.level} ${note.text}" for note in notes], "\n")
+}
+
+test "release notes become blocks with their line" {
+    let source = "# Rain 2.0\n\nTwo lines\nof text.\n\n- one\n  goes on\n- two\n  - deeper\n\n1. first\n\n> said\n\n```blood\nfn a() {}\n```\n"
+    assert told(notes(source)) == "heading 1 1 Rain 2.0\nparagraph 3 0 Two lines of text.\nbullet 6 1 one goes on\nbullet 8 1 two\nbullet 9 2 deeper\nordered 11 1 first\nquote 13 0 said\ncode 15 0 fn a() {}"
+}
+
+test "a changelog is cut to the section of one version" {
+    let source = "# Changes\n\n## [1.2.30] - later\nOther\n## [v1.2.3] - 2025-02-01\nReady\n### Added\n- Gauge\n## Release 1.2.2\nOld\n```\n## 1.2.1\n```\n"
+    let blocks = notes(source)
+    assert told(section(blocks, ["1.2.3"])) == "heading 5 2 [v1.2.3] - 2025-02-01\nparagraph 6 0 Ready\nheading 7 3 Added\nbullet 8 1 Gauge"
+    assert section(blocks, ["v1.2.2"]).len() == 3 && section(blocks, ["1.2"]).is_empty() && section(blocks, ["1.2.1"]).is_empty()
+}
+
+test "versions move up, down and sideways" {
+    for (old, new, expected) in [
+        ("1.2.3", "2.0.0", Movement.Major), ("v1.2.3", "1.3.0", .Minor), ("1.2.3", "1.2.10", .Patch), ("1.0.0-rc.1", "1.0.0", .Stable),
+        ("1.0.0", "1.1.0-beta.2", .Prerelease), ("1.0.0-beta.11", "1.0.0-beta.2", .Downgrade), ("2.0.0", "1.9.9", .Downgrade),
+        ("1.0.0+a", "1.0.0+b", .Metadata), ("1.0.0", "v1.0.0", .Same), ("1.0", "1.1.0", .Unknown), ("01.0.0", "1.0.1", .Unknown),
+    ] { assert movement(old, new) == expected }
+}
+
+test "days are written in UTC, also before 1970" {
+    assert day(0) == "1970-01-01" && day(951_782_400) == "2000-02-29" && day(-1) == "1969-12-31" && day(4_107_542_400) == "2100-03-01"
+    assert day(std.i64.MAX) == "unknown date"
+}
+
+test "mail addresses and home paths can be hidden" {
+    for line in ["mail me@example.org", "at /home/me/x", "~/notes", "C:\\Users\\me", "FILE:/x"] { assert is_private(line) }
+    for line in ["@derive(Copy)", "a (@name) [@x]", "src/main.blood", "see https://example.org/tmpx", "1 / 2"] { assert !is_private(line) }
+    let found = shared("keep\nme@example.org\r\nlast ~/x")
+    assert found.text == "keep\n[redacted]\n[redacted]" && found.hidden == 2
+}
+
+test "text in a page cannot end its data block" {
+    let page = Frame { page: "<style>{{style}}</style><p>{{payload}}</p><script>{{script}}</script>", style: "{{payload}}", script: "{{style}}" }.around("{\"a\":\"</script><!--{{script}}\"}")
+    assert page == "<style>{{payload}}</style><p>{\"a\":\"\\u003c/script>\\u003c!--{{script}}\"}</p><script>{{style}}</script>"
+}
+
+test "the program carries the page that is in ui/" {
+    provide { std.sys.SystemFs } {
+        let script = ""
+        for name in ["base", "history", "code", "app"] { script.push(std.sys.Fs.read_text("ui/$name.js")?) }
+        assert PAGE == std.sys.Fs.read_text("ui/page.html")? && STYLE == std.sys.Fs.read_text("ui/style.css")? && SCRIPT == script
+    }
+}
+
+priv fn told_stripes(stripes: Vec<Stripe>) -> str { std.text.join(["${stripe.revision}:${stripe.line}+${stripe.count}" for stripe in stripes], " ") }
+
+test "stripes follow lines through edits and join again" {
+    let first = whole(6, 1)
+    let second = carried(first, 6, [lines.Span { a: 1, b: 1, drop: 1, add: 2 }, lines.Span { a: 4, b: 5, drop: 1, add: 0 }], 2)
+    assert told_stripes(second) == "1:0+1 2:1+2 1:2+2 1:5+1"
+    assert told_stripes(carried(second, 6, [lines.Span { a: 1, b: 1, drop: 2, add: 0 }], 3)) == "1:0+1 1:2+2 1:5+1"
+    assert told_stripes(carried(whole(3, 1), 3, [lines.Span { a: 1, b: 1, drop: 0, add: 1 }], 2)) == "1:0+1 2:1+1 1:1+2"
+    assert whole(0, 1).is_empty()
+}
+
+priv fn story(mut box: kit.Sandbox) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let manifest = "Package { name: \"rain\", version: \"1.0.0\" }\n"
+    let first = box.save("Start", [.Text { path: "a.txt", text: "one\ntwo\n" }, .Text { path: "package.blood", text: manifest.clone() }], [])?
+    let _ = box.note("v1.0.0", first, .Commit, "First")?
+    let side = box.save("Side work", [.Text { path: "a.txt", text: "one\ntwo\n" }, .Text { path: "side.txt", text: "side\n" }, .Text { path: "package.blood", text: manifest.clone() }], [first])?
+    let main = box.save("Edit", [.Text { path: "b.txt", text: "one\nTWO\nthree\nfour\n" }, .Text { path: "package.blood", text: manifest }], [first])?
+    let files: Vec<kit.Item> = [
+        .Text { path: "b.txt", text: "one\nTWO\nthree\nfour\n" }, .Text { path: "side.txt", text: "side\n" }, .Bytes { path: "icon", data: [0, 1] },
+        .Text { path: "package.blood", text: "Package { name: \"rain\", version: \"1.1.0\" }\n" }, .Text { path: "CHANGELOG.md", text: "# Changes\n\n## 1.1.0\n\n- Side work\n" },
+        .Text { path: "gauge.blood", text: "namespace rain\n\npub fn wet() -> bool { true }\n" },
+    ]
+    let merge = box.save("Merge side", files, [main, side])?
+    let _ = box.note("v1.1.0", merge, .Commit, "Second")?
+    files.push(.Text { path: "mail", text: "me@example.org\n" })
+    let tip = box.save("After", files, [merge])?
+    box.point("refs/heads/main", tip)?
+    box.point("refs/heads/side", side)?
+}
+
+test "a report holds releases, commits, notes and declarations" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain" })?
+        assert [std.text.join(edition.tags, " ") for edition in found.releases] == ["", "v1.1.0", "v1.0.0"]
+        let edition = found.releases[1]
+        assert [commit.subject.clone() for commit in edition.commits] == ["Merge side", "Edit", "Side work"]
+        assert edition.commits[2].arrival.steps == 1 && edition.commits[2].arrival.arm == 2 && edition.hidden == 0
+        assert found.symbols[1].events[0].name == "rain.wet" && found.symbols[1].events[0].code == "A"
+        let card = found.notes[1]
+        assert card.origin is .Changelog && card.blocks[1].text == "Side work" && card.package.change is .Minor && !card.package.mismatch
+        assert found.notes[2].origin is .Commits && found.omitted == 1 && found.redacted == 0
+        assert found.total_releases == 3 && found.total_commits == 5 && !found.shallow
+        let text = std.json.encode(found)
+        assert !text.contains("river@example.invalid") && !text.contains("River Lane") && text.contains("me@example.org")
+    }
+}
+
+test "file histories end where a line was written" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain" })?
+        let edition = found.releases[1]
+        let .Some(at) = edition.files.find_index { file => file.path == "side.txt" } else { fail repo.Fault.BadTerm }
+        let node = found.history.nodes[found.history.versions[1][at]]
+        assert edition.commits[node.commit].subject == "Merge side" && node.code == "A" && node.previous == UNKNOWN
+        let .Some(first) = found.releases[2].files.find_index { file => file.path == "a.txt" } else { fail repo.Fault.BadTerm }
+        assert found.history.versions[2][first] > 0
+    }
+}
+
+test "a small window says what it leaves out" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain", commits: 3 })?
+        assert found.releases.len() == 2 && found.total_releases == 3
+        assert found.releases[1].commits.len() == 2 && found.releases[1].hidden == 1
+        assert explore(mut r, "HEAD", Request { title: "Rain", releases: 1 })?.releases.len() == 1
+    }
+}
+
+test "one path limits files, changes and activity" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain", path: "side.txt" })?
+        assert [std.json.encode(edition.focus) for edition in found.releases] == [
+            "{\"status\":\"unchanged\",\"members\":[]}", "{\"status\":\"changed\",\"members\":[0,2]}", "{\"status\":\"absent\",\"members\":[]}",
+        ]
+        assert found.activity.len() == 2 && found.bodies.len() == 2
+        assert (try explore(mut r, "HEAD", Request { title: "Rain", path: "nowhere" })) is .Err(.NoPath(_))
+    }
+}
+
+test "private lines are hidden on request and not compared" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        let first = box.save("Mail me@example.org", [.Text { path: "a", text: "x\nme@example.org\n" }], [])?
+        let second = box.save("Mail", [.Text { path: "a", text: "x\nyou@example.org\n" }], [first])?
+        box.point("refs/heads/main", second)?
+        let r = repo.open("/r")?
+        let found = explore(mut r, "HEAD", Request { title: "Rain", redact: true })?
+        assert !std.json.encode(found).contains("example.org") && found.redacted == 2
+        assert found.releases[0].commits[0].changes.files[0].status is .Masked && found.releases[0].commits[1].subject == HIDDEN
+    }
+}
+
+test "a review shows what each side has alone" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let r = repo.open("/r")?
+        let found = review(mut r, "main~1^1", "side", .Fork, Request { title: "Rain" })?
+        let .Some(comparison) = found.comparison else { fail repo.Fault.BadTerm }
+        assert comparison.sides == ["side", "main~1^1"] && comparison.common == 1 && comparison.bases.len() == 1
+        assert [edition.commits.len() for edition in found.releases] == [1, 1] && found.total_commits == 2
+        assert [file.path.clone() for file in found.releases[0].changes.files] == ["side.txt"]
+        let direct = review(mut r, "main~1^1", "side", .Direct, Request { title: "Rain" })?
+        assert [file.path.clone() for file in direct.releases[0].changes.files] == ["a.txt", "b.txt", "side.txt"]
+        let lone = box.save("Alone", [], [])?
+        box.point("refs/heads/alone", lone)?
+        assert (try review(mut r, "main", "alone", .Fork, Request { title: "Rain" })) is .Err(.Unrelated)
+    }
+}
+
+test "the Markdown history escapes what repositories say" {
+    provide { std.sys.MemFs } {
+        let box = kit.create("/r", .Sha1)?
+        story(mut box)?
+        let tip = box.save("Use <b> & [links](x)", [], [])?
+        box.point("refs/heads/html", tip)?
+        let r = repo.open("/r")?
+        let text = markdown(explore(mut r, "main", Request { title: "Rain" })?)
+        assert text.starts_with("# Rain\n\n## Unreleased · 2024-01-08\n\n**rain** 1.1.0 (same)\n\nCommits 1 · Files changed 1 · +1 −0\n\n- ")
+        assert text.contains("## v1.1.0 · 2024-01-06\n\n**rain** 1.1.0 (minor)\n\nCommits 3 · ") && text.contains("### 1.1.0\n\n- Side work\n\n")
+        assert markdown(explore(mut r, "html", Request { title: "Rain" })?).ends_with(" Use &lt;b&gt; &amp; \\[links\\](x)\n\n")
+    }
+}

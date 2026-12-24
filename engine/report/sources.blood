@@ -1,0 +1,92 @@
+namespace report
+
+pub struct Pool {
+    pub bodies: Vec<Body>
+    priv known: Map<git.Oid, u64>
+    priv room: u64
+    priv redact: bool
+    priv effort: lines.Effort
+}
+
+priv const MAX_TEXT: u64 = 16_777_216
+priv const MAX_FILE: u64 = 524_288
+priv const CONTEXT: u64 = 3
+priv const MAX_RENAME_PAIRS: u64 = 10_000
+
+pub fn Pool.new(redact: bool) -> Pool {
+    let nothing = Body { id: "", status: .Empty, bytes: 0, lines: 0, redacted: 0, text: "" }
+    Pool { bodies: [nothing], known: Map.new(), room: MAX_TEXT, redact, effort: lines.Effort.new() }
+}
+
+pub fn Pool.label(pool: Pool, text: str) -> str {
+    let line = outline.single_line(text)
+    if pool.redact && is_private(line) { HIDDEN } else { line }
+}
+
+pub fn Pool.file(mut pool: Pool, mut r: repo.Repository, entry: Option<view tree.Entry>) -> u64 needs { std.sys.Fs } fails { repo.Fault } {
+    let .Some(file) = entry else { return NOTHING }
+    if pool.known.get_cloned(file.id) is .Some(at) { return at }
+    if file.mode is .Module { return pool.keep(file.id, Body { id: file.id.to_hex(), status: .Module, bytes: 0, lines: 0, redacted: 0, text: "" }) }
+    let data = r.contents(file.id, .Blob)?
+    pool.keep(file.id, pool.body(file.id.to_hex(), data))
+}
+
+pub fn Pool.keep(mut pool: Pool, id: git.Oid, move body: Body) -> u64 {
+    let at = pool.bodies.len()
+    pool.room -= body.text.len()
+    pool.known.insert(id, at)
+    pool.bodies.push(body)
+    at
+}
+
+pub fn Pool.body(pool: Pool, move id: str, data: Vec<u8>) -> Body {
+    let body = Body { id, status: .Text, bytes: data.len(), lines: 0, redacted: 0, text: "" }
+    if data.len() > MAX_FILE { return Body { status: .Large, ..body } }
+    if lines.is_binary(data) { return Body { status: .Binary, ..body } }
+    let text = data.to_str() catch { std.Malformed { .. } => return Body { status: .Binary, ..body } }
+    let shown = if pool.redact { shared(text) } else { Shared { text, hidden: 0 } }
+    if shown.text.len() > pool.room { return Body { status: .Capacity, ..body } }
+    Body { lines: lines.Text.of(std.bytes.of_str(shown.text)).len(), redacted: shown.hidden, text: shown.text, ..body }
+}
+
+pub fn Pool.changes(
+    mut pool: Pool, mut r: repo.Repository, old: Option<git.Oid>, new: git.Oid, path: str,
+) -> Changes needs { std.sys.Fs } fails { repo.Fault } {
+    let found = tree.compare(mut r, old, .Some(new), path)?
+    let summary = Changes { files: [], added: 0, removed: 0, unavailable: 0 }
+    for change in tree.find_renames(mut r, found, .Similar, MAX_RENAME_PAIRS)? {
+        let from = pool.file(mut r, change.before())?
+        let to = pool.file(mut r, change.after())?
+        let file = pool.compared(change, from, to)
+        summary.added += file.added
+        summary.removed += file.removed
+        if !(file.status is .Text | .Same) { summary.unavailable += 1 }
+        summary.files.push(file)
+    }
+    summary
+}
+
+pub fn Pool.compared(mut pool: Pool, change: tree.Change, from: u64, to: u64) -> FileChange {
+    let file = FileChange {
+        code: change.code(), path: pool.label(change.path()), lang: language(change.path()), from, to,
+        prior: if change.before() is .Some(entry) { .Some(pool.label(entry.path)) } else { .None },
+        prior_mode: if change.before() is .Some(entry) { .Some(entry.mode.octal()) } else { .None },
+        mode: if change.after() is .Some(entry) { .Some(entry.mode.octal()) } else { .None },
+        status: pool.state(from, to), added: 0, removed: 0, spans: [], hunks: [], pairs: [],
+    }
+    if !(file.status is .Text) { return file }
+    let old = lines.Text.of(std.bytes.of_str(pool.bodies[from].text))
+    let new = lines.Text.of(std.bytes.of_str(pool.bodies[to].text))
+    file.spans = lines.compare(old.data, new.data)
+    file.added = lines.added(file.spans)
+    file.removed = lines.removed(file.spans)
+    file.hunks = lines.hunks(file.spans, old.len(), CONTEXT)
+    file.pairs = lines.pairs(old, new, file.spans, mut pool.effort)
+    file
+}
+
+priv fn Pool.state(pool: Pool, from: u64, to: u64) -> State {
+    if from == to { return .Same }
+    for side in [from, to] { if side != NOTHING && !(pool.bodies[side].status is .Text) { return pool.bodies[side].status } }
+    if from != NOTHING && to != NOTHING && pool.bodies[from].text == pool.bodies[to].text { .Masked } else { .Text }
+}

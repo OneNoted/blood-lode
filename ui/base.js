@@ -1,7 +1,7 @@
 "use strict"
 const report = JSON.parse(document.getElementById("data").textContent)
 const {releases,bodies,comparison} = report
-const reviewing=Boolean(comparison.mode)
+const reviewing=Boolean(comparison)
 const addresses=new Map(),children=new Map()
 releases.forEach((group,r)=>group.commits.forEach((item,c)=>{
   addresses.set(item.id,{r,c,item})
@@ -59,7 +59,7 @@ function control(label,run,glyph) {
 const count = n => n.toLocaleString("en-US")
 const unit = (n,word) => count(n)+" "+word+(n===1?"":"s")
 const short = id => id.slice(0,8)
-const label = r => reviewing?comparison.sides[releases.indexOf(r)].name:r.tags.join(" · ") || "Unreleased"
+const label = r => reviewing?comparison.sides[releases.indexOf(r)]:r.tags.join(" · ") || "Unreleased"
 const stamp = (r,year=true) => {
   const d = new Date(r.time*1000)
   return Number.isNaN(d.getTime()) ? "Unknown date" : d.toLocaleDateString("en-GB",{month:"short",day:"numeric",year:year?"numeric":undefined,timeZone:"UTC"})

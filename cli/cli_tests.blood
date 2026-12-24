@@ -1,0 +1,111 @@
+namespace lode
+
+priv struct Ids { base: git.Oid, side: git.Oid, merge: git.Oid }
+
+priv fn station() -> Ids needs { std.sys.Fs } fails { std.sys.IoError } {
+    let box = kit.create("/station", .Sha1)?
+    let readme: kit.Item = .Text { path: "README", text: "Rain gauge\n" }
+    let base = box.save("Start a station", [readme.clone()], [])?
+    let _ = box.note("v1", base, .Commit, "A first instrument")?
+    let side = box.save("Add notes", [readme.clone(), .Text { path: "daily notes", text: "clear\n" }], [base])?
+    let main = box.save("Read two millimeters", [readme.clone(), .Text { path: "src/rain.blood", text: "fn read() -> u64 { 2 }\n" }], [base])?
+    let merge = box.save("Merge notes", [readme, .Text { path: "daily notes", text: "clear\n" }, .Text { path: "src/rain.blood", text: "fn read() -> u64 { 2 }\n" }], [main, side])?
+    box.point("refs/heads/main", merge)?
+    box.point("refs/heads/side", side)?
+    box.point("refs/tags/light", side)?
+    Ids { base, side, merge }
+}
+
+priv fn status(line: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+    start("-C /station $line".split(" "))
+}
+
+priv fn shown(line: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    let code = status(line)
+    let text = "${std.sys.Stdio.Capture.stdout_text()?}${std.sys.Stdio.Capture.stderr_text()?}"
+    if code == 0 { text } else { "$code $text" }
+}
+
+test "commits are listed, walked, drawn and counted" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let ids = station()?
+        assert shown("log -n 1")? == "${ids.merge}\t1704499200\tMerge notes\n"
+        assert shown("log")?.lines().len() == 3 && shown("walk")?.lines().len() == 4 && shown("walk --all -n 2")?.lines().len() == 2
+        assert shown("walk main..side")? == "" && shown("walk side...main")?.starts_with(">${ids.merge} ")
+        assert shown("count side main")? == "0\t2\n" && shown("bases side main")? == "${ids.side}\n"
+        assert shown("graph")? == "◆  \t${ids.merge.short_hex(12)}\tmain\tMerge notes\n├─╮\n● │\t${shown("rev main^1")?[..12]}\t\tRead two millimeters\n│ ●\t${ids.side.short_hex(12)}\tlight side\tAdd notes\n├─╯\n●  \t${ids.base.short_hex(12)}\tv1\tStart a station\n"
+    }
+}
+
+test "commits are named by tags and releases" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let ids = station()?
+        assert shown("describe")? == "v1-3-g${ids.merge.short_hex(7)}\n" && shown("describe --tags")? == "light-2-g${ids.merge.short_hex(7)}\n"
+        assert shown("describe v1")? == "v1\n" && shown("describe --abbrev 0")? == "v1\n" && shown("describe v1 --long")?.starts_with("v1-0-g")
+        assert shown("describe --exact-match")? == "1 lode: no tag names this commit\n"
+        assert shown("contains side")? == "refs/heads/main\nrefs/heads/side\nrefs/tags/light\n" && shown("contains side --tags")? == "refs/tags/light\n"
+        assert shown("contains side --first-parent --branches")? == "refs/heads/side\n"
+        assert shown("trace side")? == "commit\t${ids.side}\nentry\t${ids.merge}\npending\t${ids.merge}\npath\t${ids.merge}^2\n"
+        assert shown("trace v1 --json")?.contains("\"tags\":[\"v1\"]")
+        assert shown("releases")? == "${ids.merge}\t${ids.base}\t1704499200\t3\t-\n${ids.base}\t-\t1704153600\t1\tv1\n"
+        assert shown("tags --annotated")?.ends_with("\tcommit\tannotated\t1704240000\tA first instrument\n") && shown("tags")?.lines().len() == 2
+    }
+}
+
+test "files are listed, printed, searched and attributed" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let ids = station()?
+        assert shown("tree -r")?.contains("\tdaily notes\n") && shown("tree")?.contains("040000 tree ") && shown("tree -r -z")?.contains("\tsrc/rain.blood\0")
+        assert shown("cat main:README")? == "Rain gauge\n" && shown("info main:README")? == "blob 11\n" && shown("info main")?.starts_with("commit ")
+        assert shown("rev side")? == "${ids.side}\n" && shown("refs")?.starts_with("${ids.merge} HEAD\n")
+        assert shown("grep rain -i -l")? == "README\n" && shown("grep read main")? == "src/rain.blood:1:fn read() -> u64 { 2 }\n"
+        assert shown("pickaxe clear --commits")? == "${ids.merge}\n${ids.side}\n" && shown("pickaxe clear --first-parent")? == "${ids.merge}\t0\t1\tdaily notes\n"
+        assert shown("symbols main src")? == "src/rain.blood\t1\t1\tfn\tread\tfn read() -> u64\n"
+        assert shown("follow README")? == "${ids.base}\t1704153600\tA\tREADME\tStart a station\n"
+        assert shown("blame README -L 1,1")? == "${ids.base}\t1\t1\tREADME\tRain gauge\n"
+    }
+}
+
+test "versions and the index are compared in every format" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let ids = station()?
+        assert shown("diff v1 main -f names")? == "A\tdaily notes\nA\tsrc/rain.blood\n" && shown("diff v1 main src/ -f stats")? == "1\t0\tA\tsrc/rain.blood\n"
+        assert shown("diff v1 main -f symbols")? == "A\tfn\tread\t-\t0\tsrc/rain.blood\t1\n" && shown("diff - v1 -f names")? == "A\tREADME\n"
+        assert shown("diff v1 side")?.contains("+++ b/daily notes\t\n") && shown("diff v1 side -f words")? == "A daily notes\n+:1  clear\n"
+        let readme = git.Oid.hash_object(.Sha1, .Blob, b"Rain gauge\n")
+        std.sys.Fs.write("/station/.git/index", kit.index(.Sha1, [
+            kit.Indexed { path: "README", id: readme, unchanged: true }, kit.Indexed { path: "daily notes", id: readme, stage: 2 }, kit.Indexed { path: "daily notes", id: readme, stage: 3 },
+        ], ""))?
+        assert shown("index --flags --unmerged")? == "100644 $readme 2 -\tdaily notes\n100644 $readme 3 -\tdaily notes\n" && shown("index --flags")?.contains(" 0 assume-valid\tREADME\n")
+        assert shown("staged")? == "D\tsrc/rain.blood\nU\tdaily notes\n"
+        assert shown("staged -f patch")? == "1 lode: daily notes has a merge conflict, look at it with index --unmerged\n"
+        assert shown("cat :3:daily")? == "1 lode: there is no daily in this version\n"
+        assert ids.base != ids.side
+    }
+}
+
+test "reports are written to a file or to standard output" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let _ = station()?
+        assert shown("explore -o /page.html")?.starts_with("Wrote /page.html: 2 of 2 releases, 4 of 4 commits, ")
+        let page = std.sys.Fs.read_text("/page.html")?
+        assert page.contains("\"title\":\"station\"") && !page.contains("{{") && page.contains("river@example.invalid") == false
+        assert shown("explore --json -n 1 --title Rain")?.starts_with("{\"title\":\"Rain\",") && shown("changelog")?.starts_with("# station\n\n## Unreleased · 2024-01-06\n")
+        assert shown("review v1 main --json")?.contains("\"mode\":\"direct\"") && shown("review v1 main --merge-base -o -")?.starts_with("<!doctype html>")
+    }
+}
+
+test "mistakes are named and set the status" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let _ = station()?
+        assert shown("log nope")? == "1 lode: no branch, tag or commit is called nope\n"
+        assert shown("cat main:nope")? == "1 lode: there is no nope in this version\n" && shown("blame src")? == "1 lode: src is not a text file\n"
+        assert shown("grep x --path ../y")? == "1 lode: ../y is not a path inside a repository\n"
+        assert status("blame README -L 3,1") == 2 && status("grep x -c -l") == 2 && status("log -n many") == 2 && status("") == 2
+        assert start(["-C", "/nowhere", "log"]) == 1 && status("--version") == 0
+        assert shown("--help")?.contains("Write the history as one HTML page to read offline")
+        assert shown("--version")? == "lode 0.16.0\n" && std.sys.Stdio.Capture.stdout_text()? == "lode 0.16.0\n"
+    }
+}

@@ -1,0 +1,68 @@
+namespace report
+
+pub fn markdown(report: Report) -> str {
+    let out = "# ${escaped(report.title)}\n\n"
+    if !report.scope.is_empty() { out.push("Files under ${escaped(report.scope)}.\n\n") }
+    for i in 0..report.releases.len() { push_release(mut out, report.releases[i], report.notes[i]) }
+    if report.releases.len() < report.total_releases { out.push("${report.releases.len()} of ${report.total_releases} releases.\n") }
+    out
+}
+
+priv fn push_release(mut out: str, edition: Edition, card: Card) {
+    let name = if edition.tags.is_empty() { "Unreleased" } else { std.text.join([escaped(tag) for tag in edition.tags], " · ") }
+    out.push("## $name · ${day(edition.time)}\n\n")
+    if card.package.current is .Some(package) {
+        out.push("**${escaped(package.name)}** ${escaped(package.version)}")
+        if !(card.package.change is .Unknown) { out.push(" (${card.package.change.word()})") }
+        if card.package.mismatch { out.push(" · Tag differs from manifest") }
+        out.push("\n\n")
+    }
+    let active = edition.active()
+    let all = edition.commits.len() + edition.hidden
+    let count = if active.len() == all { "$all" } else { "${active.len()} of $all" }
+    out.push("Commits $count · Files changed ${edition.changes.files.len()} · +${edition.changes.added} −${edition.changes.removed}")
+    if edition.changes.unavailable > 0 { out.push(" · ${edition.changes.unavailable} uncounted") }
+    out.push("\n\n")
+    if card.origin is .Commits {
+        for i in active { out.push("- ${edition.commits[i].id[..12]} ${escaped(edition.commits[i].subject)}\n") }
+        out.push("\n")
+        return
+    }
+    for block in card.blocks { push_note(mut out, block) }
+    if card.limited { out.push("Read the source for the full release note.\n\n") }
+}
+
+pub fn push_note(mut out: str, note: Note) {
+    match note.kind {
+        .Heading => out.push("${std.text.repeat("#", std.num.min(note.level + 2, 6))} ${escaped(note.text)}\n\n"),
+        .Paragraph => out.push("${escaped(note.text)}\n\n"),
+        .Bullet => out.push("- ${escaped(note.text)}\n\n"),
+        .Ordered => out.push("1. ${escaped(note.text)}\n\n"),
+        .Quote => out.push("> ${escaped(note.text)}\n\n"),
+        .Code => {
+            for line in note.text.split("\n") { out.push("    ${outline.single_line(line)}\n") }
+            out.push("\n")
+        },
+    }
+}
+
+pub fn day(time: i64) -> str {
+    let number = if time >= 0 { time / 86_400 } else { (time - 86_399) / 86_400 }
+    if number < std.time.CIVIL_MIN_DAY || number > std.time.CIVIL_MAX_DAY { return "unknown date" }
+    std.time.format_date(std.time.civil_from_days(number))
+}
+
+pub fn escaped(text: str) -> str {
+    let out: Vec<u8> = []
+    let bytes: [u8] = text
+    for byte in bytes {
+        match byte {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '[' | ']' | '\\' | '`' | '#' | '*' | '_' | '~' | '|' => { out.push('\\'); out.push(byte) },
+            _ => out.push(if byte < ' ' || byte == 127 { ' ' } else { byte }),
+        }
+    }
+    std.text.from_utf8_lossy(out)
+}

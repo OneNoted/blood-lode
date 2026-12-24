@@ -1,0 +1,1653 @@
+namespace report
+
+pub const PAGE: str = r###"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Lode</title>
+<style>{{style}}</style>
+</head>
+<body>
+<header class="mast">
+<button id="menu" class="icon" aria-label="Show release history" aria-expanded="false"></button>
+<div class="brand">
+<svg width="29" height="32" viewBox="0 0 29 32" aria-hidden="true">
+<path fill="currentColor" d="M1 7 14 0v7L8 10.3v11.4L14 25v7L1 25z"/>
+<path fill="#9475ff" d="m11 12 16-9v7l-16 9zm0 10 16-9v7l-10 5.6z"/>
+</svg>Lode
+</div>
+<span class="slash">/</span><strong id="project"></strong>
+<button id="find"><span></span><span class="hint">Search releases, commits, files</span><kbd>/</kbd></button>
+<button id="theme" class="icon" aria-label="Toggle dark mode"></button>
+<button id="info" class="icon" title="About this export" aria-label="About this export"></button>
+</header>
+<div id="workspace">
+<button id="scrim" aria-label="Close release history" hidden></button>
+<aside id="history">
+<div class="railTitle"><h2>Releases</h2><span id="coverage"></span></div>
+<nav id="timeline" aria-label="Release history"></nav>
+<button id="offline">Offline snapshot</button>
+</aside>
+<main>
+<section id="overview">
+<div class="intro">
+<div id="identity"></div>
+<h1 id="subject"></h1>
+<div id="summary"></div>
+</div>
+<figure id="activity">
+<figcaption id="caption">Commit activity</figcaption>
+<div id="bars"></div>
+<div class="axis"><span id="oldest"></span><span id="latest"></span></div>
+</figure>
+</section>
+<nav id="tabs" aria-label="Display mode"></nav>
+<div id="content">
+<aside id="index">
+<div class="filter"><span id="glass"></span><input type="search" autocapitalize="off" spellcheck="false" id="filter" placeholder="Filter files" aria-label="Filter list"></div>
+<div id="options"></div>
+<nav id="paths" aria-label="Files"></nav>
+</aside>
+<section id="view" aria-label="File details"></section>
+</div>
+</main>
+</div>
+<dialog id="searchBox" aria-label="Search">
+<div class="searchLine">
+<span id="searchIcon"></span><input type="search" autocomplete="off" autocapitalize="off" spellcheck="false" id="search" aria-label="Search the catalog" placeholder="Subject, path, @symbol, :source or ~edits">
+<button class="close" aria-label="Close search"></button>
+</div>
+<div id="searchScopes"><small id="searchLabel"></small></div>
+<div id="matches"></div>
+</dialog>
+<dialog id="details" aria-labelledby="aboutTitle">
+<header><h2 id="aboutTitle">About this snapshot</h2><button class="close" aria-label="Close"></button></header>
+<div id="about"></div>
+</dialog>
+<output id="toast" hidden></output>
+<noscript>Open this local page in a browser with JavaScript enabled.</noscript>
+<script id="data" type="application/json">{{payload}}</script>
+<script>{{script}}</script>
+</body>
+</html>
+"###
+
+pub const STYLE: str = r###":root {
+  color-scheme:light;
+  --paper:#fff; --base:#f7f7fb; --rail:#f2f2f8; --rule:#dfdfe9; --ink:#242233; --muted:#66657a;
+  --violet:#5d3ec5; --wash:#e6e1fb; --focus:#7651e4; --violetLine:#b7a3ff;
+  --green:#017056; --mint:#e1f7ee; --red:#b63453; --rose:#ffeaef; --blue:#225aa7;
+  --graph:#81809d; --up:#248d76; --down:#df6078; --code:#22263a; --literal:#9c4a24;
+  --mono:"iA Writer Mono","Adwaita Mono",Consolas,"Liberation Mono",monospace;
+  --sans:"Adwaita Sans","Segoe UI",system-ui,sans-serif;
+  --bar:62px; --side:clamp(222px,19vw,286px)
+}
+body.dark {
+  color-scheme:dark;
+  --paper:#1b1925; --base:#201e2d; --rail:#252232; --rule:#39364b; --ink:#f2eefb; --muted:#b0aac6;
+  --violet:#c4b1ff; --wash:#3d315f; --focus:#bea5ff; --violetLine:#8069b0;
+  --green:#75dabd; --mint:#18372f; --red:#ff95ae; --rose:#422332; --blue:#9cc8ff;
+  --graph:#a6a0be; --up:#62b7a5; --down:#e683a0; --code:#e9e9fa; --literal:#edb585
+}
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+html,body { margin:0; height:100%; overflow:hidden }
+body { color:var(--ink); background:var(--paper); font:14px/1.45 var(--sans); -webkit-font-smoothing:antialiased }
+h1,h2,p,figure,pre { margin:0 }
+h2 { font-size:15px; font-weight:680; letter-spacing:-.25px }
+button,input,select { color:inherit; font:inherit }
+button,select { cursor:pointer }
+button { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 9px; background:none; border:0; border-radius:6px; white-space:nowrap; font-size:13px; font-weight:550 }
+button:hover { background:var(--rail) }
+button:disabled { opacity:.43; cursor:default }
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible { outline:2px solid var(--focus); outline-offset:-2px }
+button svg,span svg { width:17px; height:17px; flex:none; vertical-align:middle }
+button.icon,.close { width:33px;height:33px; padding:6px; color:var(--muted) }
+input { min-width:0; border:none; background:none }
+input::placeholder { color:var(--muted) }
+.mast { display:flex; align-items:center; gap:6px; height:var(--bar); padding:0 20px; border-bottom:1px solid var(--rule) }
+.brand { display:flex; gap:8px; align-items:center; font-size:23px; font-weight:760; letter-spacing:-1.1px }
+.brand svg { color:var(--violet) }
+.slash { color:var(--graph); padding:0 9px; font-size:18px; font-weight:300 }
+#project { font-size:16px; font-weight:580; letter-spacing:-.25px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:12px }
+#find { margin-left:auto; margin-right:8px; background:var(--base); border:1px solid var(--rule); color:var(--muted); font-weight:430; padding:6px 9px; gap:9px; min-width:286px }
+#find:hover { border-color:var(--graph) }
+kbd { font:12px/18px var(--mono); display:inline-block; min-width:19px; text-align:center; border-radius:4px; background:var(--paper); border:1px solid var(--rule); margin-left:auto }
+#workspace { height:calc(100dvh - var(--bar)); display:grid; grid-template-columns:var(--side) minmax(0,1fr) }
+#history { display:flex; flex-direction:column; background:var(--base); border-right:1px solid var(--rule); min-height:0 }
+.railTitle { display:flex; justify-content:space-between; align-items:center; padding:22px 18px 14px 22px }
+#coverage,.badge { font-size:12px; font-variant-numeric:tabular-nums; color:var(--muted); font-weight:530 }
+#timeline { flex:1; overflow:auto; padding:2px 10px 24px }
+.stone { position:relative }
+.stone::before { content:""; position:absolute; width:2px; left:14px; top:0; bottom:0; background:var(--rule) }
+.stone:first-child::before { top:22px }
+.stone:last-child::before { bottom:auto; height:22px }
+.stone:only-child::before { display:none }
+.release { position:relative; width:100%; justify-content:flex-start; padding:12px 10px 12px 9px; height:46px; gap:11px; text-align:left }
+.release::before { content:""; width:9px; height:9px; border:2px solid var(--graph); border-radius:50%; background:var(--base); flex:none }
+.release.current { color:var(--violet); background:var(--wash) }
+.release.current::before { border-color:var(--violet); background:var(--violet); box-shadow:inset 0 0 0 2px var(--wash) }
+.release b { font-size:15px; letter-spacing:-.3px; overflow:hidden; text-overflow:ellipsis; font-weight:650 }
+.release time { margin-left:auto; font-size:12px; color:var(--muted); font-weight:450 }
+.steps { margin:3px 0 10px 25px; display:grid; gap:1px }
+.step { text-align:left; justify-content:start; white-space:normal; padding:7px 8px; gap:8px; font-size:13px; font-weight:430; min-width:0; line-height:1.35 }
+.step span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
+.step svg { height:14px; width:14px; color:var(--graph) }
+.step.selected { background:var(--wash); color:var(--violet); font-weight:580 }
+.more { color:var(--violet); justify-content:start; padding-left:28px; font-size:12px }
+#offline { padding:15px 20px; border-radius:0; color:var(--muted); justify-content:start; border-top:1px solid var(--rule); font-weight:460 }
+main { display:grid; grid-template-rows:auto auto 1fr; min-width:0; min-height:0 }
+#overview { display:grid; grid-template-columns:minmax(0,1fr) minmax(200px,32%); gap:34px; padding:24px 30px 17px; align-items:center }
+.intro { min-width:0 }
+#identity,#summary { display:flex; align-items:center; gap:11px; font-size:13px; color:var(--muted); flex-wrap:wrap }
+#identity button { padding:3px 7px; font-size:12px }
+.tag { display:inline-flex; align-items:center; gap:6px; color:var(--violet); font-weight:680; max-width:100%; overflow-wrap:anywhere }
+.tag svg { width:15px; height:15px }
+.copy { color:var(--muted); font:12px var(--mono); border:1px solid var(--rule); gap:6px }
+.copy svg { width:13px; height:13px }
+#subject { font-size:clamp(25px,2.25vw,36px); letter-spacing:-.045em; font-weight:670; margin:9px 0 11px; line-height:1.18; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
+#summary { font-variant-numeric:tabular-nums }
+.volume { display:inline-flex; gap:7px; font-weight:590; font-variant-numeric:tabular-nums }
+.plus { color:var(--green) }
+.minus { color:var(--red) }
+#activity { color:var(--muted); align-self:center; min-width:0 }
+#caption,.axis { font-size:12px; display:flex; gap:8px; justify-content:space-between; align-items:center; font-variant-numeric:tabular-nums }
+#caption { height:21px; font-weight:530; overflow:hidden; white-space:nowrap }
+#bars { position:relative; height:64px; display:flex; gap:2px; align-items:stretch; margin:5px 0 }
+#bars::before { content:""; position:absolute; left:0; right:0; top:57%; border-bottom:1px solid var(--rule) }
+.sample { flex:1; position:relative; min-width:0; border-radius:2px; padding:0; opacity:.5 }
+.sample.active { opacity:1; background:color-mix(in srgb,var(--wash) 58%,transparent) }
+.sample::after,.sample::before { content:""; position:absolute; width:min(90%,24px); background:var(--up); border-radius:2px 2px 0 0; bottom:43%; height:var(--added); min-width:1px }
+.sample::after { top:calc(57% + 1px); bottom:auto; height:var(--removed); background:var(--down); border-radius:0 0 2px 2px }
+.sample:hover,.sample:focus-visible { opacity:1; background:var(--wash); outline:1px solid var(--focus) }
+.axis { font-size:11px }
+#tabs { display:flex; align-items:center; border-bottom:1px solid var(--rule); padding:0 30px; gap:25px }
+.tab { height:45px; border-radius:0; padding:0 0 2px; gap:8px; color:var(--muted); position:relative; font-size:14px }
+.tab .badge { background:var(--rail); padding:1px 6px; border-radius:5px }
+.tab.current { color:var(--violet); font-weight:670; box-shadow:0 2px var(--violet) }
+.tab.current .badge { color:inherit; background:var(--wash) }
+.tab:hover { background:none; color:var(--ink) }
+#content { display:grid; grid-template-columns:clamp(210px,20vw,310px) minmax(0,1fr); min-height:0; min-width:0 }
+#index { display:flex; flex-direction:column; min-height:0; min-width:0; border-right:1px solid var(--rule) }
+.filter { display:flex; gap:7px; background:var(--base); align-items:center; color:var(--muted); margin:16px 13px 10px; padding:0 8px; border:1px solid var(--rule); border-radius:6px }
+.filter input { flex:1; font-size:13px; padding:7px 0; color:var(--ink) }
+.filter:focus-within { outline:2px solid var(--focus) }
+.filter input:focus { outline:none }
+#options:empty { display:none }
+#options { margin:0 13px 8px }
+#options select { font-size:13px; width:100%; padding:5px 7px; background:var(--paper); border:1px solid var(--rule); border-radius:5px }
+#paths { flex:1; overflow:auto; padding:0 8px 18px }
+.path { display:flex; width:100%; gap:9px; white-space:normal; text-align:left; justify-content:flex-start; padding:9px 8px }
+.path.selected { color:var(--violet); background:var(--wash) }
+.path .filename { flex:1; min-width:0; overflow-wrap:anywhere; line-height:1.4; font-weight:550 }
+.path .filename small { display:block; font-size:11px; margin-top:1px; color:var(--muted); font-weight:430 }
+.status { width:20px; height:20px; display:inline-grid; place-items:center; flex:none; font-size:11px; font-weight:680; color:var(--violet); background:var(--base); border-radius:4px }
+.status.A { color:var(--green); background:var(--mint) }
+.status.D { color:var(--red); background:var(--rose) }
+.path .volume { font-size:11px; gap:4px }
+.path svg { color:var(--muted); width:15px }
+#view { min-height:0; min-width:0; display:flex; flex-direction:column }
+.tools,.meta { display:flex; align-items:center; gap:9px; padding:13px 20px 4px; background:var(--base) }
+.tools>svg { color:var(--muted); width:17px; height:17px; flex:none }
+.filePath { flex:1; text-align:left; font:550 13px/1.5 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap }
+.sides { border-radius:6px; padding:2px; display:flex; gap:1px; border:1px solid var(--rule) }
+.side { color:var(--muted); font-size:12px; padding:4px 10px; height:25px; border-radius:4px }
+.chosen { background:var(--paper); color:var(--violet); box-shadow:0 1px 3px #20154e24 }
+.meta { padding:0 20px 12px; font-size:12px; gap:16px; color:var(--muted); border-bottom:1px solid var(--rule); flex-wrap:wrap }
+.meta button { padding:2px 6px }
+.pane { flex:1; overflow:auto; background:var(--paper); padding-bottom:30px }
+.listing { width:max-content; min-width:100%; font:13px/1.76 var(--mono); white-space:pre; tab-size:4; color:var(--code); padding-top:6px }
+.line { display:flex; min-height:1.76em; align-items:stretch }
+.number { width:4.7ch; padding-right:1ch; min-width:min-content; text-align:right; user-select:none; color:var(--muted); opacity:.82; font-size:12px; line-height:1.9 }
+.number:first-child { margin-left:9px }
+.mark { width:3.3ch; text-align:center; user-select:none }
+.token { padding-right:16px }
+.addition { background:var(--mint) }
+.addition .mark { color:var(--green) }
+.deletion { background:var(--rose) }
+.deletion .mark { color:var(--red) }
+.target { background:var(--wash); box-shadow:inset 3px 0 var(--focus) }
+.hunk,.eof { padding:4px 18px; color:var(--muted); background:var(--base); font:12px/1.7 var(--mono); margin:7px 0 }
+.hunk { background:color-mix(in srgb,var(--wash) 58%,var(--paper)); color:var(--violet) }
+.hunk:first-child { margin-top:-6px }
+.keyword { color:var(--violet); font-weight:580 }
+.type { color:var(--blue) }
+.literal { color:var(--literal) }
+.note { color:var(--muted); font-style:italic }
+.load { color:var(--violet); margin:10px 24px }
+.quiet { color:var(--muted); padding:22px; font-size:13px }
+.commitView { flex:1; padding:24px; overflow:auto }
+.commitView header,.parents,.total { display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; color:var(--muted); font-size:13px }
+.commitView header svg { width:16px; height:16px }
+.commitView h2 { font-size:22px; margin:4px 0 15px; line-height:1.3; overflow-wrap:anywhere }
+.parents { margin-bottom:18px }
+.link { font:13px var(--mono); color:var(--violet); padding:2px 4px }
+.total { padding:12px 0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule) }
+.primary { background:var(--violet); color:var(--paper); margin-left:auto; padding:7px 13px }
+.primary:hover { background:var(--focus) }
+.changed { width:100%; padding:11px 6px; gap:10px }
+#menu { display:none }
+.expanded #workspace { grid-template-columns:1fr }
+.expanded #overview,.expanded #tabs,.expanded #index,.expanded #history,.expanded #menu { display:none }
+.expanded #content { display:flex }
+.expanded #view { width:100% }
+.expanded main { grid-template-rows:1fr }
+dialog { width:min(600px,93vw); max-height:80dvh; border:1px solid var(--rule); border-radius:12px; color:var(--ink); background:var(--paper); padding:0; box-shadow:0 20px 72px #0e07283b }
+dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
+.searchLine,dialog header { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--rule); justify-content:space-between }
+.searchLine input { flex:1; padding:7px; font-size:16px }
+#matches { padding:8px; max-height:55dvh; overflow:auto }
+.match { width:100%; padding:10px; text-align:left; gap:10px }
+.match svg { color:var(--violet) }
+.matchTitle { flex:1; white-space:normal; overflow-wrap:anywhere }
+.match small { color:var(--muted); font-size:12px; font-weight:450; max-width:32%; text-overflow:ellipsis; overflow:hidden }
+#about { padding:18px; line-height:1.65 }
+#about p+p { margin-top:12px }
+#toast { position:fixed; bottom:25px; left:50%; transform:translateX(-50%); color:var(--paper); background:var(--ink); border-radius:7px; padding:9px 16px }
+@media(max-width:1050px) {
+  #menu { display:inline-flex }
+  #workspace { grid-template-columns:1fr }
+  #history { position:fixed; top:var(--bar); left:0; bottom:0; width:min(310px,90vw); z-index:4; display:none }
+  .drawer #history { display:flex }
+  #scrim { position:fixed; inset:var(--bar) 0 0; background:#14102342; z-index:3; border-radius:0 }
+  #overview { padding:18px 22px 10px }
+  #tabs { padding:0 22px }
+}
+@media(max-width:740px) {
+  :root { --bar:53px }
+  .mast { gap:3px; padding:0 9px }
+  .brand { font-size:19px; gap:5px }
+  .brand svg { width:22px; height:24px }
+  #project { font-size:14px; margin-right:4px }
+  .slash { padding:0 5px }
+  #find { min-width:32px; border:none; background:none; padding:7px; margin-right:0 }
+  .hint,kbd,#activity { display:none }
+  #overview { display:block; padding:14px 15px 7px }
+  #subject { font-size:23px; margin:7px 0 }
+  #identity,#summary { font-size:12px; gap:7px }
+  #tabs { gap:17px; padding:0 15px; justify-content:space-between }
+  .tab { gap:5px; font-size:13px; height:39px }
+  .tab svg { width:14px }
+  .tab .badge { font-size:11px; padding:1px 4px }
+  #content { grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr) }
+  #index { border-right:0; border-bottom:1px solid var(--rule); flex-direction:row; min-width:0 }
+  .filter,#options { display:none }
+  #paths { display:flex; gap:6px; padding:7px 10px }
+  .path { padding:6px; min-width:max-content; font-size:12px; max-height:60px; gap:6px }
+  .path .filename { max-width:185px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+  .path .filename small { font-size:10px; overflow:hidden; text-overflow:ellipsis }
+  .path .volume { display:none }
+  .tools { padding:8px 11px 4px; gap:5px }
+  .tools>svg { display:none }
+  .filePath { font-size:12px }
+  .meta { padding:0 11px 7px; gap:9px; font-size:11px }
+  .side { padding:3px 6px; height:23px }
+  .listing { font-size:12px }
+  .number { width:3.6ch; font-size:11px }
+  .number:first-child { margin-left:4px }
+  .mark { width:2.5ch }
+  .commitView { padding:14px }
+}
+@media(max-width:400px) {
+  .tab svg, .brand svg { display:none }
+  #tabs { gap:10px; padding:0 10px }
+}
+@media(max-height:520px) {
+  #overview { display:none }
+  #index { max-height:calc(100dvh - var(--bar) - 48px) }
+}
+.meta .jump { order:1; padding:2px 6px; margin-left:auto; font:550 12px var(--sans) }
+.number.anchor { border-radius:0; justify-content:end; padding:0 1ch 0 0; font-family:var(--mono); font-weight:400 }
+.number.anchor:hover { color:var(--violet); text-decoration:underline }
+.credit { width:11ch; padding:0 6px; color:var(--muted); font:11px/1.76 var(--mono); border-radius:0; border-left:3px solid hsl(var(--origin) 56% 61%); background:var(--base); user-select:none }
+.credit:hover { color:var(--violet); background:var(--wash) }
+.unknown { text-align:center; border-color:var(--rule) }
+.revision { display:flex; text-align:left; justify-content:start; width:100%; padding:11px 6px; gap:13px; white-space:normal; border-top:1px solid var(--rule); border-radius:0 }
+.revision .status { width:44px; height:26px }
+.versionLabel { display:grid; overflow-wrap:anywhere; gap:2px; font-size:14px }
+.versionLabel small { color:var(--muted); font-weight:450 }
+.versionLabel .original { font:12px var(--mono); color:var(--violet) }
+.commitView .quiet { padding:18px 4px }
+@media(max-width:740px) {
+  .credit { font-size:10px; padding:0 3px; width:10ch }
+  .meta .jump { font-size:11px }
+}
+.status { width:auto; padding:0 4px; min-width:20px }
+.symbolLink { display:flex; text-align:left; justify-content:start; white-space:normal; width:100%; margin-top:14px; padding:7px 4px; gap:9px; color:var(--violet) }
+.symbolLink .filePath { color:var(--ink); font-size:12px }
+.fragment { overflow:auto; max-height:40dvh; border:1px solid var(--rule); border-radius:6px; padding-bottom:6px }
+.fragment+.link { margin:5px 0; font:12px var(--sans) }
+.coverage { font-size:12px; color:var(--muted) }
+.outline { color:var(--violet); font-size:12px; border:1px solid var(--rule); border-radius:4px; max-width:180px; padding:3px; background:var(--paper) }
+#searchScopes { display:flex; align-items:center; gap:6px; padding:8px 14px; background:var(--base) }
+#searchLabel { order:1; margin-left:auto; color:var(--muted); white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.scope { font-size:12px; padding:4px 7px }
+@media(max-width:740px) {
+  #tabs { gap:10px; padding:0 10px }
+  .tab { gap:4px; font-size:12px }
+  .tab svg { display:none }
+  .outline { max-width:122px }
+  .scope { font-size:11px; padding:4px }
+}
+@media(max-width:460px) {
+  .tab .badge { display:none }
+  .meta { gap:7px }
+}
+.routed { height:64px; padding-block:0; gap:7px }
+.routed .track { height:100%; overflow:visible }
+.routed .filename { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.routed .filename .ref { color:var(--violet); overflow:hidden; text-overflow:ellipsis }
+.commitView .tag { margin-bottom:12px }
+.commitView .coverage { margin:9px 0 }
+@media(max-width:740px) {
+  .routed .track { display:none }
+  .path.routed { min-width:max-content; height:56px }
+}
+.comparison figcaption,.forks { font-size:12px; display:flex; align-items:center; justify-content:space-between; margin:4px 0 }
+.forks { justify-content:flex-start; gap:6px; flex-wrap:wrap }
+.forks .copy { padding:2px 6px }
+.endpoint { display:flex; gap:7px; width:100%; justify-content:flex-start; padding:6px 9px }
+.endpoint strong,.tagNames { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:225px }
+.endpoint span { font-size:12px; margin-left:auto; font-weight:450 }
+.endpoint.current { color:var(--violet); background:var(--wash) }
+.reviewing .stone::before { display:none }
+.reviewing #overview { grid-template-columns:minmax(0,1fr) minmax(265px,33%) }
+@media(max-width:740px) {
+  .reviewing #overview { display:block }
+}
+.contents #paths { padding-top:14px }
+.package { padding:8px 13px 15px; border-bottom:1px solid var(--rule); margin-bottom:10px; overflow-wrap:anywhere }
+.package strong { color:var(--violet); font-size:21px; letter-spacing:-.7px }
+.package small { font-size:12px; color:var(--muted); display:block }
+.package h3 { font-weight:580; font-size:13px; margin:15px 0 5px }
+.package p { font:12px/1.6 var(--mono) }
+.package .link,.releaseNotes .link,.noteSource { padding:6px 0; color:var(--violet); font:550 12px var(--sans); white-space:normal; text-align:left }
+.package .link { margin-top:10px }
+.noteSource { display:flex; padding:7px 10px; margin:0 0 5px }
+.chapter { font-size:13px; overflow-wrap:anywhere }
+.releaseNotes { flex:1; overflow:auto; padding:20px 30px 60px; overflow-wrap:anywhere }
+.bodyText { max-width:76ch; font:15px/1.68 var(--sans) }
+.bodyText p,.bodyText ul,.bodyText blockquote { margin:12px 0 17px }
+.bodyText li+li { margin-top:4px }
+.bodyText blockquote { color:var(--muted); padding-left:16px; border-left:3px solid var(--violetLine) }
+.heading { font-size:18px; margin:22px 0 10px; line-height:1.28; letter-spacing:-.5px; scroll-margin-top:12px }
+.heading.depth1,.heading.depth2 { font-size:24px; letter-spacing:-.9px }
+.heading.depth1 { margin-top:14px }
+.bodyText code,.bodyText pre { border-radius:4px; background:var(--rail); color:var(--code); font:13px/1.65 var(--mono) }
+.bodyText code { padding:2px 4px }
+.bodyText pre { padding:12px 16px; overflow:auto }
+.bodyText .caution { color:var(--red); background:var(--rose); padding:10px; font-size:13px; border-radius:5px }
+@media(max-width:850px) {
+  #tabs { gap:16px; padding:0 15px }
+  .tab { gap:5px; font-size:13px }
+  .tab svg { display:none }
+}
+@media(max-width:740px) {
+  #tabs { padding:0 8px; gap:7px }
+  .tab .badge { display:none }
+  .tab { font-size:12px }
+  .contents #paths { padding-top:7px }
+  .package { display:flex; gap:6px; align-items:center; padding:0 7px; border:0; margin:0 }
+  .package strong,.package h2 { font-size:13px }
+  .package small,.package .link,.package p,.package h3 { display:none }
+  .chapter,.noteSource { white-space:nowrap; margin:0; font-size:12px }
+  .releaseNotes { padding:12px 16px 38px }
+  .bodyText { font-size:14px }
+}
+.line mark { color:inherit; border-radius:2px; padding:2px 0 }
+.addition mark { background:color-mix(in srgb,var(--up) 28%,var(--mint)) }
+.deletion mark { background:color-mix(in srgb,var(--down) 30%,var(--rose)) }
+.pane .hunk,.gap { display:block; min-width:100%; text-align:left; border-radius:0 }
+.gap { padding:5px 16px; font-size:12px; color:var(--muted); font-weight:500; background:var(--base) }
+.gap:hover,.pane .hunk:hover { color:var(--violet); background:var(--wash) }
+.split { width:100%; font-size:12px; min-width:590px }
+.parallel { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.parallel .blank { background:var(--rail) }
+.parallel>:first-child { border-right:1px solid var(--rule) }
+.parallel .number { flex:none; width:4ch; align-items:start; font-size:11px }
+.parallel .mark { flex:none; width:2.3ch }
+.parallel .token { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; padding-right:8px }
+@media(max-width:950px) {
+  .tools { flex-wrap:wrap }
+  .tools .filePath { min-width:80px }
+  .tools .side { padding-inline:6px }
+}
+.lineEnding { color:var(--muted); font:11px/1.65 var(--mono); align-self:center; padding:0 6px; border:1px solid var(--rule); border-radius:4px; background:var(--paper); margin-inline-end:5px }
+.pageLink { font-size:12px; color:var(--violet); padding:10px; white-space:nowrap; width:100%; min-width:max-content }
+.trail { background:var(--base); border:1px solid var(--rule); border-radius:7px; margin:12px 0 18px; font-size:13px }
+.trail summary { color:var(--violet); font-weight:550; padding:10px 12px; cursor:pointer; overflow-wrap:anywhere }
+.trail ol { max-height:235px; overflow:auto; list-style:none; padding:0 6px 6px }
+.trailStep { padding:7px; display:grid; grid-template-columns:52px 65px 1fr; text-align:left; font-weight:400; width:100%; overflow-wrap:anywhere }
+.trailStep code { color:var(--violet); font-size:12px }
+.trailStep small { color:var(--muted) }
+.landing .trailStep { background:var(--wash); font-weight:550 }
+.trailStep:hover { background:var(--rail) }
+@media(max-width:740px) { #identity { flex-wrap:wrap } }
+.patchHit .matchTitle { font:12px/1.5 var(--mono) }
+.patchHit strong { display:block; font:550 13px/1.5 var(--sans); margin-bottom:3px }
+.patchHit.added strong,.patchHit.added svg { color:var(--green) }
+.patchHit.removed strong,.patchHit.removed svg { color:var(--red) }
+@media(max-width:540px) {
+  #searchScopes { flex-wrap:wrap }
+  .scope { flex:none }
+  #searchLabel { width:100% }
+  .searchLine { padding-inline:10px; gap:4px }
+  .searchLine input { min-width:0 }
+  .match small { white-space:normal; overflow-wrap:anywhere }
+}
+.limitedPath { font:12px var(--mono); color:var(--violet); background:var(--wash); padding:3px 6px; border-radius:4px; max-width:32ch; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.release.untouched:not(.current) { color:var(--muted) }
+.untouched:not(.current) b { font-weight:420 }
+.pathState { display:flex; flex-direction:column; gap:15px; align-items:start }
+.pathState h2 { margin:0 }
+.pathState p { overflow-wrap:anywhere; color:var(--muted); font:13px var(--mono) }
+.pathState button { text-align:left; overflow-wrap:anywhere }
+@media(max-width:740px) { .limitedPath { max-width:19ch } }
+"###
+
+pub const SCRIPT: str = r###""use strict"
+const report = JSON.parse(document.getElementById("data").textContent)
+const {releases,bodies,comparison} = report
+const reviewing=Boolean(comparison)
+const addresses=new Map(),children=new Map()
+releases.forEach((group,r)=>group.commits.forEach((item,c)=>{
+  addresses.set(item.id,{r,c,item})
+  for (const id of item.parents) {
+    if (!children.has(id)) children.set(id,[])
+    children.get(id).push(item.id)
+  }
+}))
+const $ = id => document.getElementById(id)
+const put = (tag, cls, text) => {
+  const node = document.createElement(tag)
+  if (cls) node.className = cls
+  if (text !== undefined) node.textContent = text
+  return node
+}
+const shapes = {
+  clock:"M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l4 2",
+  menu:"M3 5h18M3 12h18M3 19h18",
+  moon:"M19 15A9 9 0 0 1 9 4a9 9 0 1 0 10 11z",
+  sun:"M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1",
+  info:"M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M12 11v5m0-9v.5",
+  search:"M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6",
+  close:"M5 5l14 14M5 19 19 5",
+  commit:"M1 12h6m10 0h6M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0",
+  tag:"M3 3h10l9 9-10 10-9-9zM8 7a1 1 0 1 0 0 2 1 1 0 1 0 0-2",
+  copy:"M9 9h12v12H9zM15 6V3H3v12h3",
+  file:"M5 2h9l5 5v15H5zM14 2v6h5",
+  diff:"M3 3h18v18H3zM9 7h6M12 5v4M9 16h6",
+  code:"M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
+  disk:"M3 3h18v13l-6 5H3zM3 14h18M7 17h2",
+  expand:"M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6",
+  shrink:"M3 9h6V3M15 3v6h6M3 15h6v6M15 21v-6h6",
+  back:"M20 12H4l6-6M4 12l6 6"
+}
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg")
+  const path = document.createElementNS(svg.namespaceURI,"path")
+  for (const [k,v] of Object.entries({viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","aria-hidden":"true","stroke-width":1.8,"stroke-linejoin":"round","stroke-linecap":"round"})) svg.setAttribute(k,v)
+  path.setAttribute("d",shapes[name])
+  svg.append(path)
+  return svg
+}
+function action(cls,label,run,glyph) {
+  const button = put("button",cls,label)
+  if (glyph) button.prepend(icon(glyph))
+  button.onclick = run
+  return button
+}
+function control(label,run,glyph) {
+  const b = action("icon","",run,glyph)
+  b.setAttribute("aria-label",label)
+  b.title = label
+  return b
+}
+const count = n => n.toLocaleString("en-US")
+const unit = (n,word) => count(n)+" "+word+(n===1?"":"s")
+const short = id => id.slice(0,8)
+const label = r => reviewing?comparison.sides[releases.indexOf(r)]:r.tags.join(" · ") || "Unreleased"
+const stamp = (r,year=true) => {
+  const d = new Date(r.time*1000)
+  return Number.isNaN(d.getTime()) ? "Unknown date" : d.toLocaleDateString("en-GB",{month:"short",day:"numeric",year:year?"numeric":undefined,timeZone:"UTC"})
+}
+function volume(r) {
+  const node = put("span","volume")
+  node.append(put("span","plus","+"+count(r.added)),put("span","minus","−"+count(r.removed)))
+  return node
+}
+let toastTimer
+function toast(message) {
+  $("toast").textContent=message
+  $("toast").hidden=false
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$("toast").hidden=true,2100)
+}
+function copy(id) {
+  const b = action("copy",short(id),async()=>{
+    try {
+      await navigator.clipboard.writeText(id)
+      toast("Copied object ID")
+    } catch {
+      window.prompt("Copy object ID",id)
+    }
+  })
+  b.append(icon("copy"))
+  b.title="Copy "+id
+  return b
+}
+const modes = ["Changes","Commits","Source","Symbols","Notes"]
+let state, language="", expanded=false
+const entry = () => releases[state.r]
+const commit = () => entry().commits[state.c]
+const scope = () => state.tab==="Changes" && commit() || entry()
+function items() {
+  if (state.tab==="Notes") return report.notes[state.r].blocks
+  if (state.tab==="Source") return entry().files
+  if (state.tab==="Commits") return entry().commits
+  if (state.tab==="Symbols") return report.symbols[state.r].events
+  return scope().changes.files
+}
+function navigate(r,tab="Changes",c=-1,f="",side="diff",line=0) {
+  const hash="#"+[r,tab,c,f,side,line].join("/")
+  if (location.hash===hash) draw()
+  else location.hash=hash
+}
+function selectFile(i) {
+  navigate(state.r,state.tab,state.c,i,state.side==="split"?"split":"diff")
+}
+function openCommit(r,c) {
+  navigate(r,"Changes",c)
+}
+function readState() {
+  const [r,t,c,f,s,n] = location.hash.slice(1).split("/")
+  const index = (x,list,d=0) => /^\d+$/.test(x) && Number(x)<list.length ? Number(x) : d
+  const release=index(r,releases)
+  const tab=modes.includes(t)?t:"Changes"
+  const id=tab==="Changes"?index(c,releases[release].commits,-1):-1
+  const side=tab==="Source" && ["history","blame"].includes(s)?s:tab==="Changes" && ["before","after","split"].includes(s)?s:"diff"
+  state={r:release,tab,c:id,side,line:/^\d+$/.test(n)?Number(n):0}
+  const files=items()
+  const primary=tab==="Changes" && !f ? files.findIndex(file=>
+    file.lang==="Blood" && file.path!=="package.blood" && !file.path.endsWith("_tests.blood") && file.hunks.length
+  ) : -1
+  state.f=index(f,files,Math.max(0,primary))
+}
+function scopeIndices(release) {
+  return release.focus?release.focus.members:release.commits.map((_,i)=>i)
+}
+function historyRail() {
+  const nav=$("timeline")
+  nav.replaceChildren()
+  $("coverage").textContent=reviewing?"":count(releases.length)+" of "+count(report.total_releases)
+  releases.forEach((r,i)=>{
+    const row=put("div","stone")
+    const current=i===state.r
+    const btn=action("release"+(current?" current":""),"",()=>navigate(i,state.tab==="Notes"?"Notes":"Changes"))
+    btn.append(put("b","",label(r)),put("time","",stamp(r,false)))
+    btn.title=label(r)+" · "+stamp(r)+" · "+r.subject
+    const relevant=scopeIndices(r)
+    if (report.scope) {
+      btn.classList.toggle("untouched",!relevant.length)
+      btn.title+=" · "+unit(relevant.length,"commit")+" affecting "+report.scope
+    }
+    if (current) btn.setAttribute("aria-current","true")
+    row.append(btn)
+    nav.append(row)
+    if (!current) return
+    const box=put("div","steps")
+    const active=state.tab==="Commits"?state.f:state.c
+    const visible=new Set(relevant.slice(0,5))
+    if (active>=0) visible.add(active)
+    r.commits.forEach((c,j)=>{
+      if (!visible.has(j)) return
+      const step=action("step"+(j===active?" selected":""),"",()=>openCommit(i,j),"commit")
+      step.append(put("span","",c.subject || short(c.id)))
+      step.title=short(c.id)+" · "+c.subject
+      box.append(step)
+    })
+    if (r.commits.length>visible.size) box.append(action("more","All "+unit(r.commits.length+r.hidden,"commit"),()=>navigate(i,"Commits")))
+    row.append(box)
+  })
+  nav.querySelector(".current")?.scrollIntoView({block:"nearest",inline:"center"})
+}
+function cInScope(release,index) {
+  return release.commits[index].changes.files.length>0
+}
+function chart() {
+  if (reviewing) return comparisonSummary()
+  const bars=$("bars")
+  bars.replaceChildren()
+  const points=report.activity
+  if (!points.length) {
+    $("caption").textContent=report.scope?"No edits to this path":"No activity"
+    return
+  }
+  const caption=$("caption")
+  const total=points.reduce((sum,p)=>sum+p.samples,0)
+  const reset=()=>caption.replaceChildren(report.scope?"Path activity":"Commit activity",put("span","",unit(total,"commit")))
+  reset()
+  const max=Math.sqrt(Math.max(1,...points.flatMap(p=>[p.added,p.removed])))
+  const size=(n,h)=> n?Math.max(3,Math.sqrt(n)/max*h)+"%":"0"
+  points.forEach(p=>{
+    const r=releases[p.release]
+    const c=r.commits[p.first]
+    const active=p.release===state.r && (state.c===-1 || state.c>=p.first && state.c<p.stop && (!report.scope || cInScope(r,state.c)))
+    const single=p.samples===1
+    const b=action("sample"+(active?" active":""),"",()=>single?openCommit(p.release,p.first):navigate(p.release,"Commits",-1,p.first))
+    b.style.setProperty("--added",size(p.added,55))
+    b.style.setProperty("--removed",size(p.removed,39))
+    if (!p.added && !p.removed) b.style.setProperty("--added","2px")
+    b.title=label(r)+" · "+(single?c.subject:unit(p.samples,"commit"))+" (+"+p.added+" −"+p.removed+")"
+    b.setAttribute("aria-label",b.title)
+    b.onmouseenter=b.onfocus=()=>caption.replaceChildren(label(r)+" · "+(single?short(c.id):unit(p.samples,"commit")),volume(p))
+    b.onmouseleave=b.onblur=reset
+    bars.append(b)
+  })
+  const first=points.at(-1),last=points[0]
+  $("oldest").textContent=stamp(releases[last.release].commits[last.stop-1])
+  $("latest").textContent=stamp(releases[first.release].commits[first.first])
+}
+function overview() {
+  const r=entry(), item=scope()
+  const id=$("identity")
+  const tag=put("span","tag",label(r))
+  tag.prepend(icon("tag"))
+  id.replaceChildren(tag)
+  if (state.c>=0) id.append(action("back",reviewing?"Endpoint":"Release",()=>navigate(state.r),"back"))
+  if (state.c>=0) id.append(action("back","Details",()=>navigate(state.r,"Commits",-1,state.c)))
+  id.append(put("time","",stamp(item)),copy(item.id))
+  $("subject").textContent=item.subject || short(item.id)
+  $("subject").title=item.subject
+  const changes=item.changes
+  const base=state.c>=0?item.parents[0]:r.base
+  const from=reviewing && state.c===-1 && comparison.mode==="direct"?releases[1-state.r]:releases.find(x=>x.id===base)
+  const info=$("summary")
+  info.replaceChildren(put("span","",base?"From "+(from?label(from):short(base)):"Initial tree"),"·",put("span","",unit(changes.files.length,"file")+" changed"),volume(changes))
+  if (report.scope) {
+    const path=put("span","limitedPath",report.scope)
+    path.title="Selected path · "+report.scope
+    info.prepend(path)
+  }
+  if (changes.unavailable) info.append(put("span","",count(changes.unavailable)+" uncounted"))
+  document.title=report.title+" · "+label(r)+" · Lode"
+  $("tabs").replaceChildren()
+  modes.forEach((name,i)=>{
+    const b=action("tab"+(state.tab===name?" current":""),name,()=>navigate(state.r,name,i===0?state.c:-1,i===1 && state.c>=0?state.c:""),["diff","clock","code","tag","file"][i])
+    if (name!=="Notes") b.append(put("span","badge",count([changes.files.length,r.commits.length+r.hidden,r.files.length,report.symbols[state.r].events.length][i])))
+    if (name===state.tab) b.setAttribute("aria-current","page")
+    $("tabs").append(b)
+  })
+  if (reviewing && state.c<0 && r.tags.length) {
+    const tags=put("span","tagNames",r.tags.join(" · "))
+    tags.title=tags.textContent
+    id.append(tags)
+  }
+  chart()
+}
+function filters() {
+  const notes=state.tab==="Notes"
+  $("index").classList.toggle("contents",notes)
+  document.querySelector(".filter").hidden=notes
+  if (notes) {
+    $("paths").setAttribute("aria-label","Release contents")
+    $("options").replaceChildren()
+    return notePaths()
+  }
+  const kind=state.tab==="Commits" || state.tab==="Symbols"?state.tab:"Files"
+  $("filter").placeholder="Filter "+kind.toLowerCase()
+  $("paths").setAttribute("aria-label",kind)
+  const opts=$("options")
+  opts.replaceChildren()
+  if (state.tab==="Source" && entry().languages.length>1) {
+    const select=put("select")
+    select.setAttribute("aria-label","Language")
+    select.add(new Option("All languages",""))
+    entry().languages.forEach(l=>select.add(new Option(l.name+" · "+unit(l.files,"file"),l.name)))
+    select.value=language
+    select.onchange=()=>{
+      language=select.value
+      paths()
+    }
+    opts.append(select)
+  }
+  paths(true)
+}
+function fileName(f) {
+  const path=f.path||f.prior
+  const slash=path.lastIndexOf("/")
+  const name=put("span","filename",path.slice(slash+1))
+  if (slash>=0) name.append(put("small","",path.slice(0,slash)))
+  name.title=path
+  return name
+}
+function matchingPaths() {
+  const q=$("filter").value.trim().toLowerCase()
+  const matches=[]
+  items().forEach((item,i)=>{
+    if (language && language!==item.lang) return
+    if (q && ![item.path,item.prior,item.subject,item.id,item.kind,item.name].join(" ").toLowerCase().includes(q)) return
+    matches.push(i)
+  })
+  return matches
+}
+function stepPath(direction) {
+  if (state.tab==="Notes") return
+  const indices=matchingPaths()
+  const pos=indices.indexOf(state.f)
+  const next=pos<0?(direction>0?0:indices.length-1):pos+direction
+  if (next>=0 && next<indices.length) selectFile(indices[next])
+}
+function paths(scroll=false,page=0) {
+  const nav=$("paths")
+  nav.replaceChildren()
+  const q=$("filter").value.trim()
+  const list=items(),matches=matchingPaths()
+  const size=180
+  if (scroll) page=Math.floor(Math.max(0,matches.indexOf(state.f))/size)
+  const start=page*size
+  function pageLink(previous) {
+    const target=previous?page-1:page+1
+    const label=(previous?"Previous":"Next")+" · "+(target*size+1)+"–"+Math.min((target+1)*size,matches.length)+" of "+count(matches.length)
+    return action("pageLink",label,()=>{
+      paths(false,target)
+      const rows=nav.querySelectorAll(".path")
+      const edge=previous?rows[rows.length-1]:rows[0]
+      edge?.focus()
+      edge?.scrollIntoView({block:"nearest",inline:"nearest"})
+    })
+  }
+  if (page) nav.append(pageLink(true))
+  for (const i of matches.slice(start,start+size)) {
+    const item=list[i]
+    const b=action("path"+(i===state.f?" selected":""),"",()=>selectFile(i))
+    if (state.tab==="Source") b.append(icon("file"),fileName(item))
+    else if (state.tab==="Symbols") {
+      const title=put("span","filename",item.name)
+      title.append(put("small","",item.kind+" · "+eventNames[item.code]))
+      b.append(put("span","status "+item.code[0],item.code),title)
+    } else if (state.tab==="Commits") {
+      const title=put("span","filename",item.subject)
+      title.append(put("small","",short(item.id)+" · "+stamp(item,false)))
+      const diagram=entry().diagram
+      if (!q && diagram && diagram.width<=8) {
+        b.classList.add("routed")
+        b.append(trackGraphic(diagram,i),title)
+      } else b.append(icon("commit"),title)
+      if (item.tags.length) title.append(put("small","ref",item.tags.join(" · ")))
+    } else {
+      const code=item.code[0]
+      const status=put("span","status "+code,code)
+      status.title=({A:"Added",D:"Deleted",M:"Modified",R:"Renamed",T:"Type changed"})[code]||item.code
+      b.append(status,fileName(item))
+      if (item.added+item.removed) b.append(volume(item))
+    }
+    if (i===state.f) b.setAttribute("aria-current","true")
+    nav.append(b)
+  }
+  if (start+size<matches.length) nav.append(pageLink(false))
+  else if (state.tab==="Commits" && entry().hidden) nav.append(put("p","quiet",unit(entry().hidden,"older commit")+" not in this page"))
+  if (!scroll) nav.scrollTop=nav.scrollLeft=0
+  if (!nav.childElementCount) nav.append(put("p","quiet",items().length?"No matches":"Nothing here"))
+  if (scroll) nav.querySelector(".selected")?.scrollIntoView({block:"nearest",inline:"center"})
+}
+function trackGraphic(diagram,index) {
+  const shape=diagram.rows[index]
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg")
+  const width=diagram.width*12+4
+  svg.setAttribute("class","track")
+  svg.setAttribute("preserveAspectRatio","none")
+  svg.setAttribute("viewBox","0 0 "+width+" 56")
+  svg.setAttribute("aria-hidden","true")
+  svg.style.width=width+"px"
+  const x=i=>i*12+8
+  const colors=["var(--violet)","var(--up)","var(--down)","var(--blue)","var(--literal)"]
+  function path(d,lane,cut=false) {
+    const p=document.createElementNS(svg.namespaceURI,"path")
+    p.setAttribute("d",d)
+    p.setAttribute("fill","none")
+    p.setAttribute("stroke",colors[lane%colors.length])
+    p.setAttribute("stroke-width","1.8")
+    if (cut) p.setAttribute("stroke-dasharray","3 3")
+    svg.append(p)
+  }
+  for (const n of shape.passing) path("M"+x(n)+" 0v56",n)
+  const center=x(shape.lane)
+  if (shape.incoming) path("M"+center+" 0v28",shape.lane)
+  for (const edge of shape.edges) {
+    const end=x(edge.lane)
+    path("M"+center+" 28 C"+center+" 43 "+end+" 41 "+end+" 56",edge.joins?shape.lane:edge.lane,!edge.target)
+  }
+  const dot=document.createElementNS(svg.namespaceURI,"circle")
+  dot.setAttribute("cx",center)
+  dot.setAttribute("cy",28)
+  dot.setAttribute("r",shape.edges.length>1?5:3.5)
+  dot.setAttribute("fill",shape.edges.length>1?"var(--paper)":colors[shape.lane%colors.length])
+  dot.setAttribute("stroke",colors[shape.lane%colors.length])
+  dot.setAttribute("stroke-width","1.8")
+  svg.append(dot)
+  return svg
+}
+function relationLinks(title,ids) {
+  const row=put("div","parents")
+  row.append(title)
+  for (const id of ids) {
+    const location=addresses.get(id)
+    if (!location) {
+      row.append(copy(id))
+      continue
+    }
+    const b=action("link",short(id),()=>navigate(location.r,"Commits",-1,location.c))
+    b.title=location.item.subject
+    row.append(b)
+  }
+  return row
+}
+function comparisonSummary() {
+  const panel=$("activity")
+  panel.classList.add("comparison")
+  panel.replaceChildren()
+  const caption=put("figcaption","",comparison.mode==="direct"?"Direct comparison":"From merge base")
+  caption.append(put("span","",count(comparison.common)+" shared"))
+  panel.append(caption)
+  for (const [i,r] of releases.entries()) {
+    const b=action("endpoint"+(i===state.r?" current":""),"",()=>navigate(i),"commit")
+    b.append(put("strong","",label(r)),put("span","",unit(r.commits.length,"commit")+" only here"))
+    b.title="Show "+label(r)+" · "+r.id
+    panel.append(b)
+  }
+  const base=put("div","forks")
+  if (!comparison.bases.length) base.textContent="No shared history"
+  else {
+    base.append(comparison.bases.length===1?"Merge base":unit(comparison.bases.length,"merge base"))
+    for (const id of comparison.bases.slice(0,2)) base.append(copy(id))
+  }
+  panel.append(base)
+}
+function notePaths() {
+  const box=$("paths")
+  box.replaceChildren()
+  const card=report.notes[state.r]
+  const pack=card.package
+  if (pack.current) {
+    const info=put("section","package")
+    info.append(put("h2","",pack.current.name))
+    const version=pack.current.version||"Unversioned"
+    info.append(put("strong","",version))
+    if (pack.prior?.version && pack.change!=="same") {
+      info.append(put("small","",pack.change+" from "+pack.prior.version))
+    }
+    const deps=pack.current.dependencies
+    if (deps.length) {
+      info.append(put("h3","","Dependencies"),put("p","",deps.join(", ")))
+      for (const added of pack.added) info.append(put("p","plus","+ "+added))
+    }
+    for (const removed of pack.removed) info.append(put("p","minus","− "+removed))
+    const file=entry().files.findIndex(f=>f.path==="package.blood")
+    if (file!==-1) info.append(action("link","Manifest",()=>navigate(state.r,"Source",-1,file),"file"))
+    box.append(info)
+  }
+  if (card.origin==="commits") {
+    box.append(put("p","quiet","No matching release note. Showing commit subjects."))
+    return
+  }
+  box.append(action("noteSource","Read source",()=>navigate(state.r,"Source",-1,card.file,"diff",card.blocks[state.f]?.line||1),"code"))
+  for (const [i,block] of card.blocks.entries()) {
+    if (block.kind!=="heading") continue
+    const button=action("path chapter"+(i===state.f?" selected":""),block.text,()=>selectFile(i))
+    button.title=block.text
+    box.append(button)
+  }
+}
+function inlineText(node,text) {
+  const pieces=text.replace(/!?\[([^\]]*)\]\([^)\s]*\)/g,"$1").split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+  pieces.forEach((s,i)=>{
+    if (i%2===0) node.append(s)
+    else if (s.startsWith("`")) node.append(put("code","",s.slice(1,-1)))
+    else node.append(put("strong","",s.slice(2,-2)))
+  })
+}
+function showNotes() {
+  const card=report.notes[state.r]
+  const article=put("article","releaseNotes")
+  const content=put("div","bodyText")
+  article.append(content)
+  $("view").append(article)
+  if (card.package.mismatch) content.append(put("p","caution",card.package.tag+" differs from package version "+card.package.current.version+"."))
+  if (card.origin==="commits") {
+    content.append(put("h2","","Commits in "+label(entry())))
+    const relevant=scopeIndices(entry())
+    if (!relevant.length) content.append(put("p","",report.scope?"No commits touched this path.":"No unique commits in this view."))
+    for (const i of relevant) {
+      const c=entry().commits[i]
+      const b=action("revision","",()=>openCommit(state.r,i),"commit")
+      const text=put("span","versionLabel",c.subject)
+      text.append(put("small","",stamp(c)+" · "+short(c.id)))
+      b.append(text)
+      content.append(b)
+    }
+    return
+  }
+  const link=action("link",entry().files[card.file].path,()=>navigate(state.r,"Source",-1,card.file,"diff",card.blocks[state.f]?.line||1),"file")
+  content.append(link)
+  const tags={heading:"h2",bullet:"li",ordered:"p",paragraph:"p",code:"pre",quote:"blockquote"}
+  let list,focus
+  card.blocks.forEach((block,i)=>{
+    const node=put(tags[block.kind]||"p",block.kind+" depth"+block.level)
+    if (block.kind==="code") node.textContent=block.text
+    else inlineText(node,block.text)
+    if (block.kind==="bullet") {
+      if (!list) {
+        list=put("ul")
+        content.append(list)
+      }
+      list.append(node)
+    } else {
+      list=null
+      content.append(node)
+    }
+    if (i===state.f) focus=node
+  })
+  if (card.limited) content.append(put("p","caution","This excerpt ends here. Open the source file to continue reading."))
+  if (state.f && focus) focus.scrollIntoView({block:"start"})
+}
+const unavailable={
+  same:"The file content is identical.",
+  masked:"Line comparisons are unavailable for redacted text.",
+  binary:"This file contains binary data.",
+  large:"This file exceeds the preview limit.",
+  capacity:"The catalog has reached its source budget.",
+  module:"This entry points to a submodule commit.",
+  empty:"No file on this side."
+}
+function highlight(node,text,lang) {
+  if (lang!=="Blood" || text.length>1200) {
+    node.textContent=text
+    return
+  }
+  const parts=text.split(/("(?:[^"\\]|\\.)*"|\/\/.*|\b(?:fn|while|loop|if|else|let|mut|move|view|needs|fails|fail|return|match|is|struct|enum|trait|impl|type|const|service|layer|provide|try|catch|defer|pub|priv|test|namespace|assert|in|for|break|continue|true|false)\b|\b(?:u\d+|i\d+|bool|str|[A-Z]\w*)\b|\b\d+\w*\b)/g)
+  parts.forEach((s,i)=>{
+    if (i%2===0) node.append(s)
+    else node.append(put("span",s.startsWith("//")?"note":/^["0-9]/.test(s)?"literal":/^[A-Z]|^[iu]\d|str$|bool$/.test(s)?"type":"keyword",s))
+  })
+}
+function lines(body) {
+  if (!body.text) return []
+  const values=body.text.replace(/\r?\n$/,"").split("\n")
+  return values.map((value,i)=>i===values.length-1?value:value.replace(/\r$/,""))
+}
+function line(a,b,value,kind,lang) {
+  const row=put("div","line "+kind)
+  if (a!==null) row.append(put("span","number",a))
+  row.append(put("span","number",b))
+  const code=put("span","token")
+  highlight(code,value,lang)
+  row.append(put("span","mark",kind==="addition"?"+":kind==="deletion"?"−":""),code)
+  return row
+}
+function tipVersion() {
+  return report.history.versions[state.r][state.f]
+}
+function locateVersion(index) {
+  const node=report.history.nodes[index]
+  const release=releases[node.release]
+  const commit=release.commits[node.commit]
+  return {node,release,commit,file:commit.changes.files[node.change]}
+}
+function sourceTools(file) {
+  const group=put("div","sides")
+  for (const [mode,label] of [["diff","File"],["blame","Blame"],["history","History"]]) {
+    const b=action("side"+(state.side===mode?" chosen":""),label,()=>navigate(state.r,state.tab,-1,state.f,mode,state.line))
+    b.disabled=mode==="blame" && !bodies[file.source].lines
+    group.append(b)
+  }
+  return group
+}
+function showVersions() {
+  const pane=put("article","commitView")
+  const heading=put("h2","","First-parent history")
+  pane.append(heading)
+  let index=tipVersion()
+  while (index) {
+    const {node,commit,file,release}=locateVersion(index)
+    const row=action("revision","",()=>navigate(node.release,"Changes",node.commit,node.change))
+    const code=put("span","status "+node.code[0],node.code)
+    const text=put("span","versionLabel",commit.subject)
+    text.append(put("small","",short(commit.id)+" · "+stamp(commit)+" · "+label(release)))
+    text.append(put("small","original",file.path))
+    row.append(code,text)
+    pane.append(row)
+    index=node.previous
+  }
+  const msg=tipVersion()?"Select a revision to open its patch. A number after R says how much of the file stayed the same.":"No tracked changes for this path in the included first-parent history."
+  pane.append(put("p","quiet",msg))
+  $("view").append(pane)
+}
+function originCell(stripe,offset) {
+  if (!stripe?.revision) {
+    const unknown=put("span","credit unknown","—")
+    unknown.title="Earlier than this export, unavailable or filtered."
+    return unknown
+  }
+  const {node,commit,file}=locateVersion(stripe.revision)
+  const number=stripe.line+offset+1
+  const b=action("credit",short(commit.id),()=>navigate(node.release,"Changes",node.commit,node.change,"after",number))
+  b.title=commit.subject+" · "+stamp(commit)+" · "+file.path+" line "+number
+  b.setAttribute("aria-label",b.title)
+  b.style.setProperty("--origin",String(stripe.revision*97%360))
+  return b
+}
+function* source(body,lang) {
+  const values=lines(body)
+  const blame=state.tab==="Source" && state.side==="blame"
+  const stripes=blame?report.history.nodes[tipVersion()].stripes:[]
+  let index=0,base=0
+  const first=(state.line>650 && state.line<=values.length)?state.line-101:0
+  if (first) yield action("load","Show from the start",()=>navigate(state.r,state.tab,state.c,state.f,state.side))
+  for (let n=first;n<values.length;n++) {
+    const row=line(null,n+1,values[n],"plain",lang)
+    if (blame) {
+      while (index<stripes.length && n>=base+stripes[index].count) base+=stripes[index++].count
+      row.prepend(originCell(stripes[index],n-base))
+    }
+    const label=row.querySelector(".number")
+    const number=action("number anchor",String(n+1),()=>navigate(state.r,state.tab,state.c,state.f,state.side,n+1))
+    number.title="Link to line "+(n+1)
+    label.replaceWith(number)
+    if (n+1===state.line) row.classList.add("target")
+    yield row
+  }
+  if (body.text && !body.text.endsWith("\n")) yield put("div","eof","No newline at end of file")
+}
+function showCode(stream) {
+  const pane=put("div","pane")
+  pane.tabIndex=0
+  const listing=put("div",state.side==="split"?"listing split":"listing")
+  pane.append(listing)
+  $("view").append(pane)
+  const more=action("load","Show more lines",()=>append(700))
+  function append(n) {
+    more.remove()
+    const batch=document.createDocumentFragment()
+    for (let i=0;i<n;i++) {
+      const row=stream.next()
+      if (row.done) break
+      batch.append(row.value)
+      if (i===n-1) batch.append(more)
+    }
+    listing.append(batch)
+  }
+  append(700)
+  listing.querySelector(".target")?.scrollIntoView({block:"center"})
+}
+function integrationTrail(commit) {
+  const box=put("details","trail")
+  const direct=commit.id===commit.arrival.entry
+  const prefix=direct?"First-parent commit":"Integrated by "+short(commit.arrival.entry)
+  box.append(put("summary","",prefix+" · "+unit(commit.arrival.steps,"step")+" from "+label(entry())))
+  box.ontoggle=()=>{
+    if (!box.open || box.childElementCount>1) return
+    const route=[]
+    for (let at=commit;at;at=addresses.get(at.arrival.child)?.item) route.push(at)
+    const list=put("ol")
+    for (let i=route.length-1;i>=0;i--) {
+      const current=route[i]
+      const location=addresses.get(current.id)
+      const row=put("li",current.id===commit.arrival.entry?"landing":"")
+      const edge=current.arrival.arm?"Parent "+current.arrival.arm:"Tip"
+      const button=action("trailStep","",()=>navigate(location.r,"Commits",-1,location.c))
+      button.append(put("small","",edge),put("code","",short(current.id)),put("span","",current.subject))
+      if (!i) button.setAttribute("aria-current","true")
+      row.append(button)
+      list.append(row)
+    }
+    box.append(list)
+  }
+  return box
+}
+function commitView(c) {
+  const pane=put("article","commitView")
+  const h=put("header")
+  h.append(icon("commit"),copy(c.id),put("time","",stamp(c)))
+  pane.append(h,put("h2","",c.subject))
+  if (c.tags.length) pane.append(put("p","tag",c.tags.join(" · ")))
+  pane.append(relationLinks(c.parents.length>1?"Merge parents":c.parents.length?"Parent":"Root commit",c.parents))
+  const next=children.get(c.id) || []
+  if (next.length) pane.append(relationLinks(next.length>1?"Children":"Child",next))
+  if (c.parents.length>1) pane.append(put("p","coverage","Patch against first parent "+short(c.parents[0])))
+  if (c.arrival.steps>0) pane.append(integrationTrail(c))
+  const total=put("div","total",unit(c.changes.files.length,"file")+" changed")
+  total.append(volume(c.changes),action("primary","View changes",()=>openCommit(state.r,state.f)))
+  pane.append(total)
+  c.changes.files.forEach((f,i)=>{
+    const row=action("changed","",()=>navigate(state.r,"Changes",state.f,i))
+    row.append(put("span","status "+f.code[0],f.code[0]),put("span","filePath",f.path||f.prior),["same","text"].includes(f.status)?volume(f):put("small","badge",f.status))
+    pane.append(row)
+  })
+  $("view").append(pane)
+}
+function pathState(view) {
+  const panel=put("section","commitView pathState")
+  const release=entry()
+  const messages={
+    absent:"This path is absent from both snapshots.",
+    unchanged:"The selected files are unchanged.",
+    reverted:"The selected files changed and returned to their starting state.",
+    changed:"This version contains changes to the selected path.",
+    removed:"The selected files were removed."
+  }
+  const specific=state.c>=0
+  panel.append(put("h2","",specific?"This commit left the path unchanged.":messages[release.focus.status]))
+  panel.append(put("p","",report.scope))
+  if (release.files.length) panel.append(action("primary","Browse files",()=>navigate(state.r,"Source"),"code"))
+  if (release.focus.members.length) {
+    const first=release.focus.members[0]
+    panel.append(action("link","View a change here",()=>openCommit(state.r,first),"diff"))
+  }
+  if (!reviewing) {
+    for (const step of [1,-1]) {
+      for (let i=state.r+step;i>=0 && i<releases.length;i+=step) {
+        const other=releases[i]
+        if (!other.focus.members.length) continue
+        const msg=(step>0?"Earlier edits in ":"Later edits in ")+label(other)
+        panel.append(action("link",msg,()=>navigate(i),"tag"))
+        break
+      }
+    }
+  }
+  view.append(panel)
+}
+function details() {
+  const view=$("view")
+  view.replaceChildren()
+  if (state.tab==="Notes") return showNotes()
+  const file=items()[state.f]
+  if (state.tab==="Symbols") {
+    if (file) return reviewSymbol(file)
+    const skipped=report.symbols[state.r].skipped
+    view.append(put("p","quiet","No Blood declaration changes recorded for this release."+(skipped?" "+unit(skipped,"file")+" skipped.":"")))
+    return
+  }
+  if (!file) {
+    if (report.scope && (state.tab==="Changes" || state.tab==="Source")) return pathState(view)
+    view.append(put("p","quiet",state.tab==="Changes"?"No tree changes in this comparison.":reviewing && state.tab==="Commits"?"All commits here are shared with the other endpoint.":"No entries in this snapshot."))
+    return
+  }
+  if (state.tab==="Commits") return commitView(file)
+  const toolbar=put("header","tools")
+  const path=file.prior && file.path && file.prior!==file.path ? file.prior+" → "+file.path : file.path||file.prior
+  const title=put("strong","filePath",path)
+  title.title=path
+  toolbar.append(icon("file"),title)
+  const isChange=state.tab==="Changes"
+  if (isChange) {
+    const group=put("div","sides")
+    for (const [key,label,ok] of [["diff","Diff",true],["before","Before",file.from],["after","After",file.to],["split","Split",file.hunks.length]]) {
+      const b=action("side"+(state.side===key?" chosen":""),label,()=>navigate(state.r,state.tab,state.c,state.f,key,patchTarget(file,key)))
+      b.disabled=!ok
+      group.append(b)
+    }
+    toolbar.append(group)
+  } else toolbar.append(sourceTools(file))
+  const toggle=control(expanded?"Exit focus":"Focus file",focusFile,expanded?"shrink":"expand")
+  toolbar.append(toggle)
+  view.append(toolbar)
+  const meta=put("div","meta")
+  view.append(meta)
+  if (isChange && file.to) {
+    const target=entry().files.findIndex(f=>f.path===file.path && f.source===file.to)
+    if (target!==-1) meta.append(action("link jump","Source",()=>navigate(state.r,"Source",-1,target)))
+  }
+  if (isChange && ["diff","split"].includes(state.side)) {
+    meta.append(put('span','',file.lang))
+    if (file.from && file.to && file.prior_mode!==file.mode) meta.append(file.prior_mode+" → "+file.mode)
+    else meta.append(file.to?file.mode:file.prior_mode)
+    meta.append(volume(file))
+    if (file.hunks.length>1) meta.append(hunkPicker(file))
+    if (file.hunks.length) return showCode(changes(file))
+    view.append(put("p","quiet",unavailable[file.status]||"No changed lines available."))
+  } else {
+    const b=bodies[isChange?(state.side==="before"?file.from:file.to):file.source]
+    meta.append(...[file.lang,state.side==="before"?file.prior_mode:file.mode,unit(b.bytes,"byte")].map(s=>put("span","",s)))
+    if (b.lines) meta.append(put("span","",unit(b.lines,"line")))
+    if (b.redacted) meta.append(unit(b.redacted,"line")+" redacted")
+    if (b.id) meta.append(copy(b.id))
+    if (!isChange) outlinePicker(meta,file)
+    if (!isChange && state.side==="history") return showVersions()
+    if (b.text) return showCode(source(b,file.lang))
+    view.append(put("p","quiet",unavailable[b.status]||"Empty file."))
+  }
+}
+function focusFile() {
+  expanded=!expanded
+  document.body.classList.toggle("expanded",expanded)
+  const b=document.querySelector(".tools .icon")
+  if (b) {
+    b.replaceChildren(icon(expanded?"shrink":"expand"))
+    b.title=expanded?"Exit focus":"Focus file"
+    b.setAttribute("aria-label",b.title)
+  }
+}
+const eventNames={A:"Added",D:"Removed",M:"Body changed",S:"Signature changed",R:"Moved",RM:"Moved and edited",RS:"Moved and redefined"}
+function reviewSymbol(event) {
+  const panel=put("article","commitView")
+  const skipped=report.symbols[state.r].skipped
+  panel.append(put("h2","",event.name))
+  const header=put("div","parents")
+  header.append(put("span","status "+event.code[0],event.code),event.kind+" · "+eventNames[event.code])
+  panel.append(header)
+  if (skipped) panel.append(put("p","coverage",unit(skipped,"file")+" skipped because an outline was unavailable."))
+  for (const before of [true,false]) {
+    const place=before?event.before:event.after
+    if (!place) continue
+    const {file:index,line:start}=place
+    const file=entry().changes.files[index]
+    const path=before?file.prior:file.path
+    const id=before?file.from:file.to
+    const d=report.outlines[id]?.items.find(d=>d.line===start && d.name===event.name)
+    const stop=d?.last||start
+    const go=()=>navigate(state.r,"Changes",-1,index,before?"before":"after",start)
+    const title=action("symbolLink","",go,"file")
+    title.append(put("span","",before?"Before":"After"),put("strong","filePath",path+" · "+start+"–"+stop))
+    panel.append(title)
+    const pane=put("div","fragment")
+    const code=put("div","listing")
+    const text=lines(bodies[id])
+    for (let n=start;n<=Math.min(start+79,stop);n++) code.append(line(null,n,text[n-1],"plain",file.lang))
+    pane.append(code)
+    panel.append(pane)
+    if (stop-start>=80) panel.append(action("link","Open full declaration",go))
+    panel.append(action("link","View file patch",()=>navigate(state.r,"Changes",-1,index)))
+  }
+  $("view").append(panel)
+}
+function outlinePicker(meta,file) {
+  const index=report.outlines[file.source]
+  if (file.lang!=="Blood" || !index?.items.length) return
+  const picker=put("select","outline")
+  picker.setAttribute("aria-label","Jump to definition")
+  picker.add(new Option(unit(index.items.length,"symbol"),""))
+  for (const d of index.items) {
+    const option=new Option(d.kind+" "+d.name+" · "+d.line,d.line)
+    option.title=d.signature
+    option.selected=d.line===state.line
+    picker.add(option)
+  }
+  picker.onchange=()=>navigate(state.r,state.tab,-1,state.f,state.side==="blame"?"blame":"diff",Number(picker.value))
+  meta.append(picker)
+}
+const bytes=new TextEncoder()
+const utf8=new TextDecoder("utf-8",{ignoreBOM:true})
+function patchLine(file,a,b,text,kind,pair) {
+  const split=state.side==="split"
+  const row=split?line(null,a||b,text,kind,file.lang):line(a,b,text,kind,file.lang)
+  const left=kind==="deletion" || kind==="context" && !b
+  const numbers=row.querySelectorAll(".number")
+  numbers.forEach((number,i)=>{
+    const before=split?left:i===0
+    const n=before?a:b
+    if (!n) return
+    const side=before?"before":"after"
+    const button=action("number anchor",String(n),()=>navigate(state.r,state.tab,state.c,state.f,side,n))
+    button.title="Open "+side+" line "+n
+    number.replaceWith(button)
+  })
+  if (pair?.edits.length) {
+    const node=row.querySelector(".token")
+    const data=bytes.encode(text)
+    let pos=0
+    node.replaceChildren()
+    const slice=(end,marked=false)=>{
+      if (pos<end) {
+        const part=put(marked?"mark":"span")
+        highlight(part,utf8.decode(data.subarray(pos,end)),file.lang)
+        node.append(part)
+      }
+      pos=end
+    }
+    for (const edit of pair.edits) {
+      slice(left?edit.a:edit.b)
+      slice(pos+(left?edit.drop:edit.add),true)
+    }
+    slice(data.length)
+  }
+  return row
+}
+function doubleLine(left,right) {
+  const row=put("div","parallel")
+  row.append(left||put("div","blank"),right||put("div","blank"))
+  return row
+}
+function contextLine(file,a,b,value) {
+  if (state.side!=="split") return patchLine(file,a,b,value,"context")
+  const left=patchLine(file,a,"",value,"context")
+  return doubleLine(left,patchLine(file,"",b,value,"context"))
+}
+function gap(file,a,b,end,values) {
+  let first=a
+  const label=()=> "Show "+unit(Math.min(80,end-first),"unchanged line")+(end-first>80?" of "+count(end-first):"")
+  const button=action("gap",label(),()=>{
+    const stop=Math.min(end,first+80)
+    const rows=document.createDocumentFragment()
+    while (first<stop) {
+      rows.append(contextLine(file,first+1,b+first-a+1,values[first]))
+      first++
+    }
+    button.before(rows)
+    if (first===end) button.remove()
+    else button.textContent=label()
+  })
+  return button
+}
+function patchTarget(file,mode) {
+  if (!state.line || !["diff","split"].includes(mode)) return 0
+  if (["diff","split"].includes(state.side)) return state.line
+  const i=state.line-1
+  const before=state.side==="before"
+  const h=file.hunks.findIndex(h=>before?i>=h.left && i<h.end_left:i>=h.right && i<h.end_right)
+  return h+1
+}
+function chooseHunk(i) {
+  navigate(state.r,state.tab,state.c,state.f,state.side,i+1)
+}
+function hunkPicker(file) {
+  const picker=put("select","outline")
+  picker.setAttribute("aria-label","Jump to change")
+  file.hunks.forEach((h,i)=>{
+    const first=file.spans[h.first]
+    const line=first.add?"new line "+(first.b+1):"old line "+(first.a+1)
+    picker.add(new Option("Hunk "+(i+1)+" · "+line,String(i)))
+  })
+  picker.value=String(hunkStart(file))
+  picker.onchange=()=>chooseHunk(Number(picker.value))
+  return picker
+}
+function hunkStart(file) {
+  return state.line>0 && state.line<=file.hunks.length?state.line-1:0
+}
+function* changes(file) {
+  const before=bodies[file.from],after=bodies[file.to]
+  const old=lines(before),now=lines(after)
+  const start=hunkStart(file)
+  const left=new Map(file.pairs.map(p=>[p.left,p]))
+  const right=new Map(file.pairs.map(p=>[p.right,p]))
+  const oldLines=before.text.split("\n"),newLines=after.text.split("\n")
+  const ending=(values,i)=>i===values.length-1?"EOF":values[i].endsWith("\r")?"CRLF":"LF"
+  function changed(i,negative) {
+    const pair=negative?left.get(i):right.get(i)
+    const row=negative?patchLine(file,i+1,"",old[i],"deletion",pair):patchLine(file,"",i+1,now[i],"addition",pair)
+    if (pair) {
+      const was=ending(oldLines,pair.left),next=ending(newLines,pair.right)
+      if (was!==next) row.append(put("small","lineEnding",negative?was:next))
+    }
+    return row
+  }
+  const remove=i=>changed(i,true)
+  const add=i=>changed(i,false)
+  const split=state.side==="split"
+  let a=0,b=0
+  if (start) {
+    yield action("gap","Show earlier hunks",()=>chooseHunk(0))
+    a=file.hunks[start-1].end_left
+    b=file.hunks[start-1].end_right
+  }
+  for (let k=start;k<file.hunks.length;k++) {
+    const h=file.hunks[k]
+    if (h.left>a) yield gap(file,a,b,h.left,old)
+    const header="@@ −"+(h.left+(h.left<h.end_left?1:0))+","+(h.end_left-h.left)+" +"+(h.right+(h.right<h.end_right?1:0))+","+(h.end_right-h.right)+" @@"
+    const link=action("hunk",header,()=>chooseHunk(k))
+    link.title="Link to hunk "+(k+1)
+    yield link
+    a=h.left
+    b=h.right
+    for (let i=h.first;i<h.stop;i++) {
+      const edit=file.spans[i]
+      while (a<edit.a) yield contextLine(file,++a,b+1,now[b++])
+      const endA=a+edit.drop,endB=b+edit.add
+      if (split) {
+        while (a<endA) {
+          const pair=left.get(a)
+          if (pair) {
+            while (b<pair.right) yield doubleLine(null,add(b++))
+            yield doubleLine(remove(a++),add(b++))
+          } else yield doubleLine(remove(a++),null)
+        }
+        while (b<endB) yield doubleLine(null,add(b++))
+      } else {
+        while (a<endA) yield remove(a++)
+        while (b<endB) yield add(b++)
+      }
+      const noLeft=edit.drop && a===old.length && !before.text.endsWith("\n")
+      const noRight=edit.add && b===now.length && !after.text.endsWith("\n")
+      if (noLeft || noRight) {
+        const side=noLeft && noRight?"both versions":noLeft?"before":"after"
+        yield put("div","eof","No newline at end of file · "+side)
+      }
+    }
+    while (a<h.end_left) yield contextLine(file,++a,b+1,now[b++])
+  }
+  if (a<old.length) yield gap(file,a,b,old.length,old)
+}
+function drawer(show) {
+  document.body.classList.toggle("drawer",show)
+  $("menu").setAttribute("aria-expanded",String(show))
+  $("scrim").hidden=!show
+}
+function patchResults(query,box,result) {
+  const sign=["+","-"].includes(query[0])?query[0]:""
+  if (sign) query=query.slice(1).trim()
+  if (!query) {
+    box.append(put("p","quiet","Search changed lines across commits. Prefix text with ~+ for additions or ~- for removals."))
+    return
+  }
+  const versions=new Map()
+  function matches(id) {
+    if (versions.has(id)) return versions.get(id)
+    const body=bodies[id]
+    const hits=[]
+    if (body.text.toLowerCase().includes(query)) {
+      const content=lines(body)
+      for (let i=0;i<content.length;i++) {
+        const pos=content[i].toLowerCase().indexOf(query)
+        if (pos>=0) hits.push({line:i,excerpt:content[i].slice(Math.max(0,pos-40),pos+85).trim()})
+      }
+    }
+    versions.set(id,hits)
+    return hits
+  }
+  for (const [r,release] of releases.entries()) {
+    for (const [c,commit] of release.commits.entries()) {
+      for (const [i,file] of commit.changes.files.entries()) {
+        if (!file.spans.length) continue
+        for (const before of [true,false]) {
+          if (sign===(before?"+":"-")) continue
+          const id=before?file.from:file.to
+          if (!id) continue
+          const hits=matches(id)
+          if (!hits.length) continue
+          let j=0
+          for (const span of file.spans) {
+            const start=before?span.a:span.b
+            const stop=start+(before?span.drop:span.add)
+            while (j<hits.length && hits[j].line<start) j++
+            while (j<hits.length && hits[j].line<stop) {
+              const {line,excerpt}=hits[j++]
+              const path=before?file.prior:file.path
+              const tip=label(release)+" · "+short(commit.id)
+              const row=result("diff",excerpt,tip,()=>navigate(r,"Changes",c,i,before?"before":"after",line+1))
+              row.classList.add("patchHit",before?"removed":"added")
+              row.title=commit.subject
+              row.querySelector(".matchTitle").prepend(put("strong","",(before?"− ":"+ ")+path+" · "+(line+1)))
+              if (box.childElementCount>=100) return
+            }
+          }
+        }
+      }
+    }
+  }
+}
+function find() {
+  const box=$("matches")
+  box.replaceChildren()
+  const q=$("search").value.trim().toLowerCase()
+  const scope=q.startsWith("@")?1:q.startsWith(":")?2:q.startsWith("~")?3:0
+  document.querySelectorAll(".scope").forEach((b,i)=>b.classList.toggle("chosen",i===scope))
+  $("searchLabel").textContent=scope===1 || scope===2?label(entry()):reviewing?"Both sides":"All releases"
+  function result(type,title,extra,run) {
+    const b=action("match","",()=>{
+      $("searchBox").close()
+      run()
+    },type)
+    b.append(put("span","matchTitle",title),put("small","",extra))
+    box.append(b)
+    return b
+  }
+  if (scope===3) patchResults(q.slice(1).trim(),box,result)
+  else if (q.startsWith("@") || q.startsWith(":")) {
+    const query=q.slice(1).trim()
+    const files=entry().files
+    const seen=new Set()
+    for (let i=0;i<files.length && box.childElementCount<100;i++) {
+      const f=files[i]
+      if (q.startsWith("@")) {
+        if (f.lang!=="Blood") continue
+        for (const d of report.outlines[f.source]?.items??[]) {
+          if (!d.name.toLowerCase().includes(query)) continue
+          result("code",d.kind+" "+d.name,f.path+" · "+d.line,()=>navigate(state.r,"Source",-1,i,"diff",d.line))
+          if (box.childElementCount>=100) break
+        }
+      } else {
+        if (!query) break
+        const body=bodies[f.source]
+        if (seen.has(f.source)) continue
+        if (!body.text.toLowerCase().includes(query)) {
+          seen.add(f.source)
+          continue
+        }
+        const text=lines(body)
+        for (let j=0;j<text.length && box.childElementCount<100;j++) {
+          const at=text[j].toLowerCase().indexOf(query)
+          if (at<0) continue
+          const part=text[j].slice(Math.max(0,at-45),at+95).trim()
+          result("file",part,f.path+" · "+(j+1),()=>navigate(state.r,"Source",-1,i,"diff",j+1))
+        }
+      }
+    }
+  } else for (let i=0;i<releases.length;i++) {
+    const r=releases[i]
+    if ([label(r),r.subject,r.id].join(" ").toLowerCase().includes(q)) result("tag",label(r)+" · "+r.subject,stamp(r),()=>navigate(i))
+    if (!q) continue
+    for (let j=0;j<r.commits.length && box.childElementCount<100;j++) {
+      const c=r.commits[j]
+      if ([c.id,c.subject].join(" ").toLowerCase().includes(q)) result("commit",c.subject,label(r)+" · "+short(c.id),()=>openCommit(i,j))
+    }
+    for (let k=0;k<r.files.length && box.childElementCount<100;k++) {
+      const f=r.files[k]
+      if (f.path.toLowerCase().includes(q)) result("file",f.path,label(r),()=>navigate(i,"Source",-1,k))
+    }
+    if (box.childElementCount>=100) break
+  }
+  if (box.childElementCount>=100) box.append(put("p","quiet","Showing the first 100 matches. Type more to narrow the results."))
+  if (!box.childElementCount) box.append(put("p","quiet",q===":"?"Type a source fragment after the colon.":"No matches."))
+}
+function search(prefix="") {
+  $("search").value=prefix
+  find()
+  $("searchBox").showModal()
+  $("search").focus()
+}
+function about() {
+  const included=releases.reduce((n,r)=>n+r.commits.length,0)
+  const content=$("about")
+  content.replaceChildren()
+  for (const text of [
+    reviewing?report.title+" compares "+label(releases[1])+" and "+label(releases[0])+". The lists contain only commits unique to each endpoint. Shared history is outside the line attribution window. Dates use UTC.":report.title+" includes "+count(releases.length)+" of "+unit(report.total_releases,"release")+" and "+count(included)+" of "+unit(report.total_commits,"commit")+". Dates use UTC."+(report.shallow?" History ends at a shallow boundary.":""),
+    reviewing?(comparison.mode==="direct"?"Each patch compares the selected tip with the opposite tip.":"Each patch compares the selected tip with their unique merge base."): "Releases follow first-parent tags. A release diff compares its tree with the previous release. A commit diff compares with its first parent, including for merges.",
+    reviewing?"Choose an endpoint to see its complete tree and the changes leading to it. Individual commit patches always use the first parent.":"Chart columns show additions above and removals below the baseline on square-root scales. Wide histories combine adjacent commits within each release. The chart follows graph order from older to newer.",
+    (report.redacted?unit(report.redacted,"line")+" hidden. ":"")+(report.omitted?unit(report.omitted,"file")+" too large or not text. ":"")+"This page holds source code, also lines that were removed long ago. Look through it before you share it.",
+    "Press / to search, J or K to step through filtered results and Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
+  ]) content.append(put("p","",text))
+  if (report.scope) content.prepend(put("p","","Showing files under "+report.scope+". Commit subjects and graph links cover the whole selected history."))
+  $("details").showModal()
+}
+function draw() {
+  const old=state
+  readState()
+  if (!old || old.r!==state.r || old.c!==state.c || old.tab!==state.tab) {
+    language=""
+    $("filter").value=""
+    if (expanded) focusFile()
+  }
+  drawer(false)
+  historyRail()
+  overview()
+  filters()
+  details()
+}
+$("project").textContent=report.title
+if (reviewing) {
+  document.body.classList.add("reviewing")
+  document.querySelector(".railTitle h2").textContent="Endpoints"
+  $("timeline").setAttribute("aria-label","Review endpoints")
+  $("menu").setAttribute("aria-label","Show endpoints")
+  $("find").querySelector(".hint").textContent="Search commits and files"
+}
+for (const [id,glyph] of Object.entries({menu:"menu",theme:"moon",info:"info",glass:"search",searchIcon:"search",offline:"disk"})) $(id).prepend(icon(glyph))
+$("find").firstElementChild.append(icon("search"))
+$("menu").onclick=()=>drawer($("scrim").hidden)
+$("scrim").onclick=()=>drawer(false)
+$("theme").onclick=()=>{
+  const dark=document.body.classList.toggle("dark")
+  $("theme").replaceChildren(icon(dark?"sun":"moon"))
+  $("theme").setAttribute("aria-pressed",String(dark))
+}
+$("info").onclick=$("offline").onclick=about
+$("find").onclick=()=>search()
+for (const [prefix,name] of [["","History"],["@","@ Symbols"],[":",": Source"],["~","~ Edits"]]) {
+  const b=action("scope",name,()=>{
+    $("search").value=prefix+$("search").value.replace(/^(?:[@:]|~[+-]?)/,"")
+    find()
+    $("search").focus()
+  })
+  $("searchScopes").append(b)
+}
+$("search").oninput=find
+$("filter").oninput=()=>paths()
+document.querySelectorAll(".close").forEach(b=>{
+  b.append(icon("close"))
+  b.onclick=()=>b.closest("dialog").close()
+})
+document.addEventListener("keydown",event=>{
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if ($("searchBox").open) {
+    const results=[...$("matches").querySelectorAll("button")]
+    const i=results.indexOf(document.activeElement)
+    if (event.key==="Enter" && event.target===$("search")) results[0]?.click()
+    if (event.key==="ArrowDown" || event.key==="ArrowUp") {
+      event.preventDefault()
+      const next=i+(event.key==="ArrowDown"?1:-1)
+      if (next<0) $("search").focus()
+      else results[next]?.focus()
+    }
+    return
+  }
+  if ($("details").open) return
+  if (event.key==="Escape") {
+    drawer(false)
+    if (expanded) focusFile()
+  }
+  if (event.target.matches?.("input,select,textarea")) return
+  if (event.key==="j" || event.key==="k") {
+    event.preventDefault()
+    stepPath(event.key==="j"?1:-1)
+  }
+  if (event.key==="/") {
+    event.preventDefault()
+    search()
+  }
+})
+window.addEventListener("hashchange",draw)
+draw()
+"###

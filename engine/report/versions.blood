@@ -1,0 +1,92 @@
+namespace report
+
+@derive(std.Json)
+pub struct Packaging {
+    pub current: Option<Package>
+    pub prior: Option<Package>
+    pub change: Movement
+    pub tag: Option<str>
+    pub mismatch: bool
+    pub added: Vec<str>
+    pub removed: Vec<str>
+}
+
+@derive(Eq, std.Json)
+pub struct Package { pub name: str, pub version: str, pub dependencies: Vec<str> }
+
+@derive(Copy, Eq, std.Enum, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Movement { Unknown, Initial, Removed, Renamed, Same, Metadata, Prerelease, Stable, Patch, Minor, Major, Downgrade }
+
+pub fn Movement.word(movement: Movement) -> str { std.text.ascii_lower_str(movement.name()) }
+
+priv const MANIFEST: str = "package.blood"
+
+pub fn version_of(text: str) -> Option<semver.Version> {
+    let plain = if text.starts_with("v") { text[1..].clone() } else { text.clone() }
+    try { .Some(semver.Version.parse(plain)?) } catch { semver.Error { .. } => .None }
+}
+
+pub fn movement(old: str, new: str) -> Movement {
+    let .Some(a) = version_of(old) else { return .Unknown }
+    let .Some(b) = version_of(new) else { return .Unknown }
+    match a.cmp_precedence(b) {
+        .Greater => .Downgrade,
+        .Equal => if a == b { .Same } else { .Metadata },
+        .Less => if b.is_prerelease() { .Prerelease }
+            else if a.major != b.major { .Major }
+            else if a.minor != b.minor { .Minor }
+            else if a.patch != b.patch { .Patch }
+            else { .Stable },
+    }
+}
+
+pub fn packaging(edition: Edition, bodies: Vec<Body>) -> Packaging {
+    let current: Option<Package> = .None
+    for file in edition.files { if file.path == MANIFEST { current = package(bodies[file.source]) } }
+    let prior = if edition.base is .None { Option<Package>.None } else { current.clone() }
+    if edition.base is .Some(_) {
+        for file in edition.changes.files {
+            let was = file.prior ?? ""
+            if file.path != MANIFEST && was != MANIFEST { continue }
+            prior = if was == MANIFEST { package(bodies[file.from]) } else { .None }
+            break
+        }
+    }
+    let version = if current is .Some(known) { known.version.clone() } else { "" }
+    let tag = matching_tag(edition.tags, version)
+    let mismatch = if tag is .Some(name) { !version.is_empty() && !(movement(version, name) is .Same) } else { false }
+    Packaging {
+        change: compared(prior, current, edition.base is .None), tag, mismatch,
+        added: only_in(current, prior), removed: only_in(prior, current), current, prior,
+    }
+}
+
+priv fn package(body: Body) -> Option<Package> {
+    if !(body.status is .Text) || body.redacted > 0 { return .None }
+    let source = outline.read(body.text) catch { outline.Unreadable { .. } => return .None }
+    let .Some(found) = outline.manifest(source) else { return .None }
+    .Some(Package { name: found.name, version: found.version, dependencies: found.dependencies })
+}
+
+priv fn compared(prior: Option<Package>, current: Option<Package>, first: bool) -> Movement {
+    let .Some(new) = current else { return if prior is .Some(_) { .Removed } else { .Unknown } }
+    let .Some(old) = prior else { return if first { .Initial } else { .Unknown } }
+    if old.name != new.name { .Renamed } else { movement(old.version, new.version) }
+}
+
+priv fn matching_tag(tags: Vec<str>, version: str) -> Option<str> {
+    let first: Option<str> = .None
+    for tag in tags {
+        if version_of(tag) is .None { continue }
+        if movement(version, tag) is .Same { return .Some(tag.clone()) }
+        if first is .None { first = .Some(tag.clone()) }
+    }
+    first
+}
+
+priv fn only_in(one: Option<Package>, other: Option<Package>) -> Vec<str> {
+    let .Some(package) = one else { return [] }
+    let .Some(rest) = other else { return [] }
+    [name.clone() for name in package.dependencies if !rest.dependencies.contains(name)]
+}

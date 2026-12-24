@@ -4,16 +4,15 @@ const unavailable={
   binary:"This file contains binary data.",
   large:"This file exceeds the preview limit.",
   capacity:"The catalog has reached its source budget.",
-  gitlink:"This entry points to a submodule commit.",
-  empty:"No file on this side.",
-  complex:"This change exceeds the line comparison budget."
+  module:"This entry points to a submodule commit.",
+  empty:"No file on this side."
 }
 function highlight(node,text,lang) {
   if (lang!=="Blood" || text.length>1200) {
     node.textContent=text
     return
   }
-  const parts=text.split(/("(?:[^"\\]|\\.)*"|\/\/.*|\b(?:fn|while|if|else|let|mut|needs|fails|fail|return|match|struct|copy|enum|test|namespace|import|assert|in|for|break|continue|true|false)\b|\b(?:u\d+|i\d+|bool|str|[A-Z]\w*)\b|\b\d+\w*\b)/g)
+  const parts=text.split(/("(?:[^"\\]|\\.)*"|\/\/.*|\b(?:fn|while|loop|if|else|let|mut|move|view|needs|fails|fail|return|match|is|struct|enum|trait|impl|type|const|service|layer|provide|try|catch|defer|pub|priv|test|namespace|assert|in|for|break|continue|true|false)\b|\b(?:u\d+|i\d+|bool|str|[A-Z]\w*)\b|\b\d+\w*\b)/g)
   parts.forEach((s,i)=>{
     if (i%2===0) node.append(s)
     else node.append(put("span",s.startsWith("//")?"note":/^["0-9]/.test(s)?"literal":/^[A-Z]|^[iu]\d|str$|bool$/.test(s)?"type":"keyword",s))
@@ -67,7 +66,7 @@ function showVersions() {
     pane.append(row)
     index=node.previous
   }
-  const msg=tipVersion()?"Select a revision to open its patch. Similarity scores link edited renames even when the patch shows an addition and deletion.":"No tracked changes for this path in the included first-parent history."
+  const msg=tipVersion()?"Select a revision to open its patch. A number after R says how much of the file stayed the same.":"No tracked changes for this path in the included first-parent history."
   pane.append(put("p","quiet",msg))
   $("view").append(pane)
 }
@@ -242,8 +241,8 @@ function details() {
   view.append(toolbar)
   const meta=put("div","meta")
   view.append(meta)
-  if (isChange && file.to && file.traceable) {
-    const target=entry().files.findIndex(f=>f.traceable && f.path===file.path && f.source===file.to)
+  if (isChange && file.to) {
+    const target=entry().files.findIndex(f=>f.path===file.path && f.source===file.to)
     if (target!==-1) meta.append(action("link jump","Source",()=>navigate(state.r,"Source",-1,target)))
   }
   if (isChange && ["diff","split"].includes(state.side)) {
@@ -286,13 +285,13 @@ function reviewSymbol(event) {
   panel.append(header)
   if (skipped) panel.append(put("p","coverage",unit(skipped,"file")+" skipped because an outline was unavailable."))
   for (const before of [true,false]) {
-    const start=before?event.old_line:event.new_line
-    if (!start) continue
-    const index=before?event.before:event.after
+    const place=before?event.before:event.after
+    if (!place) continue
+    const {file:index,line:start}=place
     const file=entry().changes.files[index]
     const path=before?file.prior:file.path
     const id=before?file.from:file.to
-    const d=report.outlines[id].items.find(d=>d.line===start && d.name===event.name)
+    const d=report.outlines[id]?.items.find(d=>d.line===start && d.name===event.name)
     const stop=d?.last||start
     const go=()=>navigate(state.r,"Changes",-1,index,before?"before":"after",start)
     const title=action("symbolLink","",go,"file")

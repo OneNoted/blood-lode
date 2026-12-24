@@ -1,0 +1,143 @@
+namespace report
+
+@derive(std.Json)
+pub struct Card {
+    pub package: Packaging
+    pub origin: Origin
+    pub file: u64
+    pub blocks: Vec<Note>
+    pub limited: bool
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum Origin { Commits, Document, Changelog }
+
+@derive(Eq, std.Json)
+pub struct Note {
+    pub kind: NoteKind
+    pub line: u64
+    pub text: str
+    pub level: u64
+}
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum NoteKind { Heading, Paragraph, Bullet, Ordered, Quote, Code }
+
+priv const MAX_NOTES: u64 = 2_097_152
+priv const MAX_CARD: u64 = 65_536
+priv const MAX_BLOCKS: u64 = 2_048
+
+pub fn notes(text: str) -> Vec<Note> {
+    let found: Vec<Note> = []
+    let source: [u8] = text
+    md.parse_events(text, .Gfm) { batch, mut _ =>
+        let quoted: u64 = 0
+        let nested: u64 = 0
+        let item: Option<NoteKind> = .None
+        for i in 0..batch.events.len() {
+            let line = 1 + std.bytes.count_byte(source[..std.num.min(batch.sources[i].start, source.len())], '\n')
+            match batch.events[i] {
+                .Quote { count } => quoted += count,
+                .EndQuote { count } => quoted -= count,
+                .Item { kind, position, .. } => {
+                    if position is .First { .. } { nested += 1 }
+                    item = .Some(if kind is .Bullet { .Bullet } else { .Ordered })
+                },
+                .EndItem | .Rule => item = .None,
+                .EndList { count, .. } => { nested -= count; item = .None },
+                .Heading { level, text: span } => found.push(Note { kind: .Heading, line, text: words(span.slice(batch.text)), level }),
+                .Para { text: span, .. } => {
+                    let kind = item ?? if quoted > 0 { NoteKind.Quote } else { NoteKind.Paragraph }
+                    found.push(Note { kind, line, text: words(span.slice(batch.text)), level: nested })
+                    item = .None
+                },
+                .Code { text: span, .. } | .Raw { text: span } | .Table { text: span, .. } => {
+                    found.push(Note { kind: .Code, line, text: std.text.trim_end(std.text.from_utf8_lossy(span.slice(batch.text))), level: nested })
+                },
+            }
+        }
+    }
+    found
+}
+
+priv fn words(text: [u8]) -> str { std.text.join(std.text.from_utf8_lossy(text).split_whitespace(), " ") }
+
+pub fn cards(editions: Vec<Edition>, bodies: Vec<Body>) -> Vec<Card> {
+    let room = MAX_NOTES
+    [card(edition, bodies, mut room) for edition in editions]
+}
+
+pub fn card(edition: Edition, bodies: Vec<Body>, mut room: u64) -> Card {
+    let package = packaging(edition, bodies)
+    let labels = labels(edition.tags, package.tag)
+    let documents: Map<str, u64> = Map.new()
+    for i in 0..edition.files.len() {
+        let file = edition.files[i]
+        if file.lang == "Markdown" && bodies[file.source].status is .Text { documents.insert(file.path.clone(), i) }
+    }
+    for label in labels {
+        for folder in ["docs/releases", "releases"] {
+            let .Some(at) = documents.get_cloned("$folder/$label.md") else { continue }
+            return filled(package, .Document, at, notes(bodies[edition.files[at].source].text), mut room)
+        }
+    }
+    for path in ["CHANGELOG.md", "Changelog.md", "changelog.md", "docs/CHANGELOG.md", "docs/changelog.md"] {
+        let .Some(at) = documents.get_cloned(path) else { continue }
+        let part = section(notes(bodies[edition.files[at].source].text), labels)
+        if !part.is_empty() { return filled(package, .Changelog, at, part, mut room) }
+    }
+    Card { package, origin: .Commits, file: 0, blocks: [], limited: false }
+}
+
+priv fn labels(tags: Vec<str>, version: Option<str>) -> Vec<str> {
+    if tags.is_empty() { return ["Unreleased"] }
+    let ordered: Vec<str> = []
+    if version is .Some(tag) { ordered.push(tag.clone()) }
+    for tag in tags { if outline.is_label(tag) && !ordered.contains(tag) { ordered.push(tag.clone()) } }
+    let names: Vec<str> = []
+    for label in ordered {
+        names.push(label.clone())
+        names.push(if label.starts_with("v") { label[1..].clone() } else { "v$label" })
+    }
+    names
+}
+
+priv fn filled(move package: Packaging, origin: Origin, file: u64, move blocks: Vec<Note>, mut room: u64) -> Card {
+    let card = Card { package, origin, file, blocks: [], limited: false }
+    let bytes: u64 = 0
+    for block in move blocks {
+        bytes += block.text.len()
+        if block.text.len() > room || bytes > MAX_CARD || card.blocks.len() == MAX_BLOCKS { card.limited = true; break }
+        room -= block.text.len()
+        card.blocks.push(block)
+    }
+    card
+}
+
+pub fn section(blocks: Vec<Note>, labels: Vec<str>) -> Vec<Note> {
+    let wanted = [without_v(label) for label in labels]
+    let part: Vec<Note> = []
+    let depth: u64 = 0
+    for block in blocks {
+        if block.kind is .Heading {
+            if depth > 0 && block.level <= depth { break }
+            if depth == 0 && wanted.contains(heading_version(block.text)) { depth = block.level }
+        }
+        if depth > 0 { part.push(block.clone()) }
+    }
+    part
+}
+
+priv fn heading_version(title: str) -> str {
+    let plain = if std.text.ascii_lower_str(title).starts_with("release ") { title[8..].clone() } else { title.clone() }
+    if plain.starts_with("[") && plain.contains("]") { return without_v(plain[1..std.bytes.find_byte(plain, 1, plain.len(), ']')].clone()) }
+    without_v(plain[..std.bytes.find_byte(plain, 0, plain.len(), ' ')].clone())
+}
+
+priv fn without_v(label: str) -> str {
+    let lower = std.text.ascii_lower_str(label)
+    let numbered = lower.len() > 1 && lower.byte(0) == 'v' && lower.byte(1) >= '0' && lower.byte(1) <= '9'
+    if numbered { lower[1..].clone() } else { lower }
+}

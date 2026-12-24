@@ -1,6 +1,8 @@
 Package {
     name: "lode.cli"
     version: "0.16.0"
-    src: "src"
+    src: "cli"
     entry: "lode.main"
+    deps: [Dep { name: "lode", caps: [.Env, .Fs] }]
+    test_deps: [Dep { name: "lode.kit", caps: [.Env, .Fs] }]
 }

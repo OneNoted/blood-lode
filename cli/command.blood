@@ -1,0 +1,292 @@
+namespace lode
+
+@derive(cli.Command)
+@cli.Command(name: "lode", version: "lode 0.16.0", about: "Read the history of a Git repository, without Git")
+pub struct Line {
+    @cli.Command(short: "C", long: "repo", value_name: "PATH", default: ".", help: "Repository to read, or any folder inside it")
+    repo: str,
+    command: Command,
+}
+
+@derive(cli.Command)
+pub enum Command {
+    @cli.Command(help: "Write the history as one HTML page to read offline")
+    Explore {
+        start: Start,
+        window: Newest,
+        extent: Extent,
+        @cli.Command(help: "Write the data as JSON instead")
+        json: bool,
+        out: Destination,
+    },
+    @cli.Command(help: "Write a comparison of two branches as one HTML page")
+    Review {
+        sides: Sides,
+        @cli.Command(help: "Compare each side with their common ancestor instead of with each other")
+        merge_base: bool,
+        extent: Extent,
+        @cli.Command(help: "Write the data as JSON instead")
+        json: bool,
+        out: Destination,
+    },
+    @cli.Command(help: "Write the release history as Markdown")
+    Changelog { start: Start, window: Newest, extent: Extent, out: Destination },
+
+    @cli.Command(help: "Show commits, following first parents")
+    Log { start: Start, rows: Rows },
+    @cli.Command(help: "Show every commit of a revision or a range, children first")
+    Walk { span: Span, rows: Rows },
+    @cli.Command(help: "Draw the commits of a revision or a range as a graph")
+    Graph { span: Span, rows: Rows },
+    @cli.Command(help: "List releases: tagged commits on the first-parent line, with what they added")
+    Releases { start: Start },
+    @cli.Command(help: "Show how a commit got into its first release")
+    Trace {
+        @cli.Command(positional: true, help: "Commit to look for")
+        commit: str,
+        @cli.Command(positional: true, help: "Newest commit to search from", default: "HEAD")
+        tip: str,
+        @cli.Command(help: "Print JSON")
+        json: bool,
+    },
+    @cli.Command(help: "List branches and tags that contain a commit")
+    Contains {
+        @cli.Command(positional: true, help: "Commit to look for")
+        commit: str,
+        @cli.Command(help: "Tags only", conflicts: "branches")
+        tags: bool,
+        @cli.Command(help: "Branches only")
+        branches: bool,
+        @cli.Command(help: "Follow first parents only")
+        first_parent: bool,
+    },
+    @cli.Command(help: "Name a commit after the nearest tag")
+    Describe { start: Start, style: DescribeStyle },
+    @cli.Command(help: "Count the commits that only one side has")
+    Count { sides: Sides },
+    @cli.Command(help: "Show the best common ancestors of two commits")
+    Bases { sides: Sides },
+
+    @cli.Command(help: "Compare two versions")
+    Diff { versions: Versions, style: ChangeStyle },
+    @cli.Command(help: "Show every commit that changed a file, through renames")
+    Follow {
+        @cli.Command(positional: true, help: "File in the newest version")
+        path: str,
+        start: Start,
+        renames: RenameStyle,
+    },
+    @cli.Command(help: "Show which commit wrote each line of a file")
+    Blame {
+        @cli.Command(positional: true, help: "File in the newest version")
+        path: str,
+        start: Start,
+        renames: RenameStyle,
+        @cli.Command(short: "L", help: "Only these lines, such as 3,8", value_name: "FIRST,LAST")
+        lines: Option<LineRange>,
+    },
+    @cli.Command(help: "Search the files of one version")
+    Grep {
+        text: Text,
+        start: Start,
+        @cli.Command(short: "c", help: "Print how many lines match in each file", conflicts: "files")
+        count: bool,
+        @cli.Command(short: "l", help: "Print file names only")
+        files: bool,
+    },
+    @cli.Command(help: "Search history for commits that add or remove a text")
+    Pickaxe {
+        text: Text,
+        span: Span,
+        @cli.Command(help: "Print the added and removed lines instead of counts")
+        lines: bool,
+        @cli.Command(help: "Print commit IDs only")
+        commits: bool,
+        @cli.Command(help: "Follow first parents only", conflicts: "all")
+        first_parent: bool,
+    },
+    @cli.Command(help: "List the declarations in Blood source files")
+    Symbols {
+        start: Start,
+        @cli.Command(positional: true, help: "File or folder")
+        path: Option<str>,
+    },
+
+    @cli.Command(help: "List files and folders")
+    Tree {
+        start: Start,
+        @cli.Command(short: "r", help: "Go into folders")
+        recursive: bool,
+        zero: Zero,
+    },
+    @cli.Command(help: "Print an object: a commit, a tag, or a file as REV:PATH")
+    Cat { object: Object },
+    @cli.Command(help: "Show the type and the size of an object")
+    Info { object: Object },
+    @cli.Command(help: "Show the full ID of an object")
+    Rev { object: Object },
+    @cli.Command(help: "List branches, tags and other references")
+    Refs,
+    @cli.Command(help: "List tags with what they point to, their time and their subject")
+    Tags {
+        @cli.Command(help: "Leave out lightweight tags")
+        annotated: bool,
+    },
+
+    @cli.Command(help: "List the files in the index")
+    Index { style: IndexStyle, zero: Zero },
+    @cli.Command(help: "Compare a version with the index")
+    Staged {
+        @cli.Command(positional: true, help: "Version to compare with", default: "HEAD")
+        rev: str,
+        style: StagedStyle,
+    },
+}
+
+@derive(Copy, cli.Command)
+pub struct Newest {
+    @cli.Command(short: "n", help: "Show at most this many releases", value_name: "N", default: "12")
+    releases: u64,
+}
+
+@derive(cli.Command)
+pub struct Extent {
+    @cli.Command(help: "Show at most this many commits in all", value_name: "N", default: "2000")
+    commits: u64,
+    @cli.Command(help: "Only this file or folder", value_name: "PATH")
+    path: Option<str>,
+    @cli.Command(help: "Title of the page, the name of the folder if left out", value_name: "TEXT")
+    title: Option<str>,
+    @cli.Command(help: "Hide lines that hold mail addresses or paths in home folders")
+    redact: bool,
+}
+
+@derive(cli.Command)
+pub struct Destination {
+    @cli.Command(short: "o", help: "File to write, - for standard output", value_name: "FILE")
+    output: Option<str>,
+}
+
+@derive(cli.Command)
+pub struct Start {
+    @cli.Command(positional: true, help: "Branch, tag or commit, also as v1~2 or main^2", default: "HEAD")
+    rev: str,
+}
+
+@derive(cli.Command)
+pub struct Span {
+    @cli.Command(positional: true, help: "Revision, or a range such as v1..v2 or main...topic", default: "HEAD")
+    range: str,
+    @cli.Command(help: "Start from every branch and tag")
+    all: bool,
+}
+
+@derive(Copy, cli.Command)
+pub struct Rows {
+    @cli.Command(short: "n", help: "Show at most this many commits", value_name: "N", default: "30")
+    max_count: u64,
+}
+
+@derive(cli.Command)
+pub struct Sides {
+    @cli.Command(positional: true, help: "One commit")
+    left: str,
+    @cli.Command(positional: true, help: "Another commit")
+    right: str,
+}
+
+@derive(cli.Command)
+pub struct Object {
+    @cli.Command(positional: true, help: "Such as v1, main~2, v1:src/main.blood or :README for the index")
+    object: str,
+}
+
+@derive(Copy, cli.Command)
+pub struct Zero {
+    @cli.Command(short: "z", help: "End names with a zero byte and do not quote them")
+    zero: bool,
+}
+
+@derive(cli.Command)
+pub struct Text {
+    @cli.Command(positional: true, help: "Text to look for, taken literally")
+    text: str,
+    @cli.Command(short: "i", help: "Ignore the case of A to Z")
+    ignore_case: bool,
+    @cli.Command(short: "w", help: "Match whole words only")
+    word: bool,
+    @cli.Command(help: "Only this file or folder", value_name: "PATH")
+    path: Option<str>,
+}
+
+@derive(cli.Command)
+pub struct Versions {
+    @cli.Command(positional: true, help: "Older version, or - for nothing")
+    old: str,
+    @cli.Command(positional: true, help: "Newer version, or - for nothing")
+    new: str,
+    @cli.Command(positional: true, help: "Only this file or folder")
+    path: Option<str>,
+}
+
+@derive(Copy, cli.Command)
+pub struct ChangeStyle {
+    @cli.Command(short: "f", help: "What to print", default: "patch")
+    format: patch.Format,
+    renames: RenameStyle,
+    zero: Zero,
+}
+
+@derive(Copy, cli.Command)
+pub struct StagedStyle {
+    @cli.Command(short: "f", help: "What to print", default: "names")
+    format: patch.Format,
+    renames: RenameStyle,
+    zero: Zero,
+}
+
+@derive(Copy, cli.Command)
+pub struct IndexStyle {
+    @cli.Command(help: "Show assume-valid, skip-worktree and intent-to-add")
+    flags: bool,
+    @cli.Command(help: "Only files with a merge conflict")
+    unmerged: bool,
+}
+
+@derive(Copy, cli.Command)
+pub struct RenameStyle {
+    @cli.Command(help: "Which renames to find", default: "similar")
+    renames: tree.Renames,
+}
+
+@derive(Copy, cli.Command)
+pub struct DescribeStyle {
+    @cli.Command(help: "Use lightweight tags too")
+    tags: bool,
+    @cli.Command(help: "Follow first parents only")
+    first_parent: bool,
+    @cli.Command(help: "Always print the distance and the ID")
+    long: bool,
+    @cli.Command(help: "Print the short ID if no tag fits")
+    always: bool,
+    @cli.Command(help: "Only accept a tag on this commit")
+    exact_match: bool,
+    @cli.Command(help: "Digits of the ID, 0 for the tag alone", value_name: "N", default: "7")
+    abbrev: u64,
+}
+
+@derive(Copy)
+pub struct LineRange { pub first: u64, pub last: u64 }
+
+impl cli.Value for LineRange {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> LineRange fails { cli.ValueError } {
+        let text = texts[0].clone()
+        let ends = text.split_once(",") ?? fail cli.ValueError { text, expected: "two line numbers such as 3,8" }
+        let first = std.num.parse_u64(ends.before) ?? 0
+        let last = std.num.parse_u64(ends.after) ?? 0
+        if first == 0 || last < first { fail cli.ValueError { text, expected: "two line numbers such as 3,8" } }
+        LineRange { first, last }
+    }
+    fn choices() -> Vec<str> { [] }
+}

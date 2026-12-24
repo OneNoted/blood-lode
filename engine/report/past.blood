@@ -1,0 +1,136 @@
+namespace report
+
+@derive(std.Json)
+pub struct Past {
+    pub nodes: Vec<Node>
+    pub versions: Vec<Vec<u64>>
+    pub limited: u64
+}
+
+@derive(std.Json)
+pub struct Node {
+    pub release: u64
+    pub commit: u64
+    pub change: u64
+    pub previous: u64
+    pub code: str
+    pub stripes: Vec<Stripe>
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Stripe {
+    pub revision: u64
+    pub line: u64
+    pub count: u64
+}
+
+pub const UNKNOWN: u64 = 0
+priv const MAX_STRIPES: u64 = 400_000
+
+@derive(Copy)
+priv struct Living { node: u64, source: u64 }
+
+pub fn past(editions: Vec<Edition>, bodies: Vec<Body>, cuts: Set<str>) -> Past {
+    let origin = Node { release: 0, commit: 0, change: 0, previous: UNKNOWN, code: "", stripes: [] }
+    let past = Past { nodes: [origin], versions: Vec.filled(editions.len(), []), limited: 0 }
+    let living: Map<str, Living> = Map.new()
+    let room = MAX_STRIPES
+    let release = editions.len()
+    while release > 0 {
+        release -= 1
+        let edition = editions[release]
+        if release + 1 < editions.len() && editions[release + 1].id != (edition.base ?? "") { living = Map.new() }
+        for commit in trunk(edition) {
+            let member = edition.commits[commit]
+            let at_cut = cuts.contains(member.id)
+            past.advance(release, commit, member.changes.files, bodies, at_cut, mut living, mut room)
+        }
+        past.versions[release] = [
+            if living.get_view(file.path) is .Some(alive) && alive.source == file.source { alive.node } else { UNKNOWN } for file in edition.files
+        ]
+    }
+    past
+}
+
+pub fn trunk(edition: Edition) -> Vec<u64> {
+    let places: Map<str, u64> = Map.new()
+    for i in 0..edition.commits.len() { places.insert(edition.commits[i].id.clone(), i) }
+    let steps: Vec<u64> = []
+    let next = places.get_cloned(edition.id)
+    while next is .Some(at) {
+        steps.push(at)
+        next = if edition.commits[at].parents.is_empty() { .None } else { places.get_cloned(edition.commits[at].parents[0]) }
+    }
+    steps.reverse()
+    steps
+}
+
+priv fn Past.advance(
+    mut past: Past, release: u64, commit: u64, files: Vec<FileChange>, bodies: Vec<Body>, at_cut: bool, mut living: Map<str, Living>, mut room: u64,
+) {
+    let fresh: Vec<(str, Living)> = []
+    for i in 0..files.len() {
+        let file = files[i]
+        if file.to == NOTHING { continue }
+        let previous = if file.code == "T" { UNKNOWN } else { ancestor(file, living) }
+        let node = past.nodes.len()
+        let stripes = if at_cut { whole(bodies[file.to].lines, UNKNOWN) } else { traced(file, bodies, past.nodes[previous].stripes, node) }
+        if stripes.len() > room { stripes = []; past.limited += 1 }
+        room -= stripes.len()
+        past.nodes.push(Node { release, commit, change: i, previous, code: file.code.clone(), stripes })
+        fresh.push((file.path.clone(), Living { node, source: file.to }))
+    }
+    for file in files { if file.prior is .Some(path) { let _ = living.remove(path) } }
+    for (path, alive) in fresh { living.insert(path.clone(), alive) }
+}
+
+priv fn ancestor(file: FileChange, living: Map<str, Living>) -> u64 {
+    let .Some(path) = file.prior else { return UNKNOWN }
+    if living.get_view(path) is .Some(alive) && alive.source == file.from { alive.node } else { UNKNOWN }
+}
+
+priv fn traced(file: FileChange, bodies: Vec<Body>, known: Vec<Stripe>, node: u64) -> Vec<Stripe> {
+    let new = bodies[file.to]
+    if !(new.status is .Text) || new.redacted > 0 { return [] }
+    if file.from == NOTHING || file.code == "T" { return whole(new.lines, node) }
+    let old = bodies[file.from]
+    if !(old.status is .Text) || old.redacted > 0 { return whole(new.lines, UNKNOWN) }
+    let source = if known.is_empty() { whole(old.lines, UNKNOWN) } else { known.clone() }
+    if file.from == file.to { source } else { carried(source, old.lines, file.spans, node) }
+}
+
+pub fn whole(lines: u64, revision: u64) -> Vec<Stripe> { if lines == 0 { [] } else { [Stripe { revision, line: 0, count: lines }] } }
+
+pub fn carried(source: Vec<Stripe>, old_lines: u64, spans: Vec<lines.Span>, revision: u64) -> Vec<Stripe> {
+    let result: Vec<Stripe> = []
+    let at: u64 = 0
+    for span in spans {
+        push_part(mut result, source, at, span.a)
+        push_stripe(mut result, Stripe { revision, line: span.b, count: span.add })
+        at = span.a + span.drop
+    }
+    push_part(mut result, source, at, old_lines)
+    result
+}
+
+priv fn push_part(mut result: Vec<Stripe>, source: Vec<Stripe>, from: u64, to: u64) {
+    let start: u64 = 0
+    for stripe in source {
+        let end = start + stripe.count
+        let a = std.num.max(start, from)
+        let b = std.num.min(end, to)
+        if a < b { push_stripe(mut result, Stripe { revision: stripe.revision, line: stripe.line + a - start, count: b - a }) }
+        if end >= to { return }
+        start = end
+    }
+}
+
+priv fn push_stripe(mut result: Vec<Stripe>, stripe: Stripe) {
+    if stripe.count == 0 { return }
+    let last = result.len()
+    if last > 0 && result[last - 1].revision == stripe.revision && result[last - 1].line + result[last - 1].count == stripe.line {
+        result[last - 1].count += stripe.count
+    } else {
+        result.push(stripe)
+    }
+}

@@ -1,0 +1,20 @@
+namespace report
+
+pub struct Frame { pub page: str, pub style: str, pub script: str }
+
+pub fn page(report: Report) -> str { Frame { page: PAGE, style: STYLE, script: SCRIPT }.around(std.json.encode(report)) }
+
+pub fn Frame.around(frame: Frame, data: str) -> str {
+    let out = ""
+    let rest = frame.page.clone()
+    for (slot, content) in [("{{style}}", frame.style.clone()), ("{{payload}}", harmless(data)), ("{{script}}", frame.script.clone())] {
+        let ends = rest.split_once(slot) ?? continue
+        out.push(ends.before)
+        out.push(content)
+        rest = ends.after
+    }
+    out.push(rest)
+    out
+}
+
+pub fn harmless(json: str) -> str { json.replace("<", "\\u003c") }

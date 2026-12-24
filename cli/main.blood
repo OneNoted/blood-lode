@@ -1,0 +1,120 @@
+namespace lode
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { start(std.os.args()) }
+
+pub fn start(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let line = cli.parse<Line>(words) catch { usage => return cli.report(usage) }
+    run(line) catch {
+        repo.Fault.Io { error } if error.kind is .BrokenPipe => 0,
+        fault => {
+            std.sys.Stdio.eprintln("lode: $fault")
+            1
+        },
+    }
+}
+
+pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fault } {
+    let r = repo.open(line.repo)?
+    match line.command {
+        .Explore { start, window, extent, json, out } => {
+            let found = report.explore(mut r, start.rev, request(r, extent, window.releases)?)?
+            save(found, if json { .Json } else { .Page("${name_of(r)}-history.html") }, out.output)?
+        },
+        .Review { sides, merge_base, extent, json, out } => {
+            let base: report.Base = if merge_base { .Fork } else { .Direct }
+            let found = report.review(mut r, sides.left, sides.right, base, request(r, extent, 2)?)?
+            save(found, if json { .Json } else { .Page("${name_of(r)}-review.html") }, out.output)?
+        },
+        .Changelog { start, window, extent, out } => save(report.explore(mut r, start.rev, request(r, extent, window.releases)?)?, .Markdown, out.output)?,
+
+        .Log { start, rows } => print(log(mut r, start.rev, rows.max_count)?)?,
+        .Walk { span, rows } => print(walk(span.window(mut r)?, rows.max_count))?,
+        .Graph { span, rows } => print(graph(mut r, span, rows.max_count)?)?,
+        .Releases { start } => print(releases(history.timeline(mut r, start.rev)?))?,
+        .Trace { commit, tip, json } => print(trace(mut r, commit, tip, json)?)?,
+        .Contains { commit, tags, branches, first_parent } => {
+            let prefix = if tags { "refs/tags/" } else if branches { "refs/heads/" } else { "refs/" }
+            print(contains(mut r, commit, prefix, first_parent)?)?
+        },
+        .Describe { start, style } => print(std.bytes.of_str("${describe(mut r, start.rev, style)?}\n"))?,
+        .Count { sides } => {
+            let (_, split) = history.two_tips(mut r, sides.left, sides.right)?
+            print(std.bytes.of_str("${split.left}\t${split.right}\n"))?
+        },
+        .Bases { sides } => {
+            let (graph, split) = history.two_tips(mut r, sides.left, sides.right)?
+            print(std.bytes.of_str(std.text.join(["${graph.commits[at].id}\n" for at in split.bases], "")))?
+        },
+
+        .Diff { versions, style } => {
+            let old = version(mut r, versions.old)?
+            let new = version(mut r, versions.new)?
+            let path = inside(versions.path)?
+            let changes = tree.compare(mut r, old, new, "")?
+            print(changed(mut r, changes, path, style.format, style.renames.renames, style.zero.ending())?)?
+        },
+        .Follow { path, start, renames } => print(follow(history.follow(mut r, start.rev, path, renames.renames)?))?,
+        .Blame { path, start, renames, lines } => print(blame(mut r, path, start.rev, renames.renames, lines)?)?,
+        .Grep { text, start, count, files } => {
+            let root = r.root(r.resolve(start.rev)?)?
+            let listing: search.Listing = if count { .Counts } else if files { .Files } else { .Lines }
+            print(search.grep(mut r, root, inside(text.path)?, text.term()?, listing)?)?
+        },
+        .Pickaxe { text, span, lines, commits, first_parent } => {
+            let looked = search.Pickaxe { term: text.term()?, look: if lines { .Lines } else { .Counts }, path: inside(text.path)?, commits_only: commits }
+            let window = span.window(mut r)?
+            let chosen = if first_parent { trunk(window.graph) } else { window.rows(std.u64.MAX) }
+            print(search.pickaxe(mut r, window.graph, chosen, looked)?)?
+        },
+        .Symbols { start, path } => print(symbols(mut r, start.rev, inside(path)?)?)?,
+
+        .Tree { start, recursive, zero } => print(files(mut r, start.rev, recursive, zero.ending())?)?,
+        .Cat { object } => print(r.object(r.resolve(object.object)?)?.data)?,
+        .Info { object } => {
+            let found = r.object(r.resolve(object.object)?)?
+            print(std.bytes.of_str("${found.kind.name()} ${found.data.len()}\n"))?
+        },
+        .Rev { object } => print(std.bytes.of_str("${r.resolve(object.object)?}\n"))?,
+        .Refs => print(std.bytes.of_str(std.text.join(["${name.id} ${name.full}\n" for name in r.names()?.all], "")))?,
+        .Tags { annotated } => print(tags(history.tags(mut r)?, annotated))?,
+
+        .Index { style, zero } => print(index(r.staged()?, style, zero.ending()))?,
+        .Staged { rev, style } => print(staged(mut r, rev, style)?)?,
+    }
+    0
+}
+
+pub fn print(bytes: Vec<u8>) needs { std.sys.Stdio } fails { repo.Fault } {
+    std.sys.Stdio.write_out(bytes) catch { error => fail repo.Fault.Io(error) }
+}
+
+pub fn Span.window(span: Span, mut r: repo.Repository) -> history.Window needs { std.sys.Fs } fails { repo.Fault } {
+    let range = if span.all { history.Range.Everything } else { history.Range.parse(span.range)? }
+    range.window(mut r)?
+}
+
+pub fn Zero.ending(zero: Zero) -> patch.Ending { if zero.zero { .Zero } else { .Line } }
+
+pub fn Text.term(text: Text) -> search.Term fails { repo.Fault } { search.Term.new(text.text, search.Matching { ignore_case: text.ignore_case, whole_word: text.word })? }
+
+priv fn inside(path: Option<str>) -> str fails { repo.Fault } {
+    let .Some(chosen) = path else { return "" }
+    let plain = if chosen.ends_with("/") { chosen[..chosen.len() - 1].clone() } else { chosen.clone() }
+    if !tree.is_path(plain) { fail repo.Fault.BadPath(chosen.clone()) }
+    plain
+}
+
+pub fn version(mut r: repo.Repository, name: str) -> Option<git.Oid> needs { std.sys.Fs } fails { repo.Fault } {
+    if name == "-" { return .None }
+    .Some(r.root(r.resolve(name)?)?)
+}
+
+pub fn trunk(graph: history.Graph) -> Vec<u64> {
+    let rows: Vec<u64> = []
+    let next = Option<u64>.Some(0)
+    while next is .Some(at) {
+        rows.push(at)
+        next = graph.first_parent(at)
+    }
+    rows
+}

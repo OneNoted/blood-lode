@@ -1,0 +1,94 @@
+namespace lode
+
+pub fn files(mut r: repo.Repository, rev: str, recursive: bool, ending: patch.Ending) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let root = r.root(r.resolve(rev)?)?
+    let entries = if recursive { tree.list(mut r, root, "")? } else { r.folder(root)? }
+    let out: Vec<u8> = []
+    for entry in entries {
+        out.push_str("${entry.mode.octal()} ${entry.mode.object().name()} ${entry.id}\t")
+        patch.push_path(mut out, entry.path, ending)
+    }
+    out
+}
+
+pub fn changed(
+    mut r: repo.Repository, changes: Vec<tree.Change>, path: str, format: patch.Format, renames: tree.Renames, ending: patch.Ending,
+) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    if format is .Symbols { return symbol_events(mut r, [change.clone() for change in changes if change.touches(path)])? }
+    let paired = tree.find_renames(mut r, changes, renames, tree.MAX_COMPARED)?
+    let chosen = [change.clone() for change in paired if change.touches(path)]
+    match format {
+        .Patch => patch.unified(mut r, chosen)?,
+        .Words => patch.words(mut r, chosen)?,
+        .Stats => patch.stats(mut r, chosen)?,
+        .Names => patch.names(chosen, ending),
+        .Raw => patch.raw(chosen, r.format, ending),
+        .Symbols => [],
+    }
+}
+
+pub fn follow(versions: Vec<history.Version>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for version in versions {
+        let from = if version.change is .Renamed { before, .. } { "${tree.quoted(before.path)}\t" } else { "" }
+        out.push_str("${version.commit.id}\t${version.commit.time}\t${version.code()}\t$from${tree.quoted(version.change.path())}\t${outline.single_line(version.commit.subject)}\n")
+    }
+    out
+}
+
+pub fn blame(mut r: repo.Repository, path: str, tip: str, renames: tree.Renames, range: Option<LineRange>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let versions = history.follow(mut r, tip, path, renames)?
+    let .Text(data) = patch.contents(mut r, versions[0].change.after())? else { fail repo.Fault.NotText(path.clone()) }
+    let text = lines.Text.of(data.clone())
+    let out: Vec<u8> = []
+    if range is .None && text.len() == 0 { return out }
+    let first = if range is .Some(chosen) { chosen.first } else { 1 }
+    let last = if range is .Some(chosen) { chosen.last } else { text.len() }
+    let number = first
+    for origin in history.blame(mut r, versions, text, first, last)? {
+        let version = versions[origin.version]
+        out.push_str("${version.commit.id}\t${origin.line + 1}\t$number\t${tree.quoted(version.change.path())}\t")
+        out.push_bytes(lines.without_end(text.line(number - 1)))
+        out.push('\n')
+        number += 1
+    }
+    out
+}
+
+pub fn symbols(mut r: repo.Repository, rev: str, path: str) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    for file in tree.list(mut r, r.root(r.resolve(rev)?)?, path)? {
+        if !is_blood(file) { continue }
+        for item in outlined(mut r, file)?.items {
+            out.push_str("${tree.quoted(file.path)}\t${item.line}\t${item.last}\t${item.kind.word()}\t${item.name}\t${item.signature}\n")
+        }
+    }
+    out
+}
+
+priv fn is_blood(file: tree.Entry) -> bool { file.mode.is_file() && file.path.ends_with(".blood") }
+
+priv fn outlined(mut r: repo.Repository, file: tree.Entry) -> outline.Outline needs { std.sys.Fs } fails { repo.Fault } {
+    let text = std.bytes.to_str(r.contents(file.id, .Blob)?) catch { _ => fail repo.Fault.NotText(file.path.clone()) }
+    try { outline.outline(outline.read(text)?)? } catch {
+        outline.Unreadable { line, why } => fail repo.Fault.BadSource { path: file.path.clone(), line, why },
+    }
+}
+
+priv fn symbol_events(mut r: repo.Repository, changes: Vec<tree.Change>) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let old: Vec<outline.Symbol> = []
+    let new: Vec<outline.Symbol> = []
+    for i in 0..changes.len() {
+        if changes[i].before() is .Some(file) && is_blood(file) { old.append_move(outline.symbols(outlined(mut r, file)?, i, file.path)) }
+        if changes[i].after() is .Some(file) && is_blood(file) { new.append_move(outline.symbols(outlined(mut r, file)?, i, file.path)) }
+    }
+    let out: Vec<u8> = []
+    for event in outline.events(old, new) {
+        out.push_str("${event.code}\t${event.kind.word()}\t${event.name}\t")
+        out.push_str(if event.before is .Some(place) { "${side_path(changes[place.file].before())}\t${place.line}\t" } else { "-\t0\t" })
+        out.push_str(if event.after is .Some(place) { "${side_path(changes[place.file].after())}\t${place.line}\n" } else { "-\t0\n" })
+    }
+    out
+}
+
+priv fn side_path(entry: Option<view tree.Entry>) -> str { if entry is .Some(file) { tree.quoted(file.path) } else { "-" } }

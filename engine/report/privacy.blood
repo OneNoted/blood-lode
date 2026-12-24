@@ -1,0 +1,35 @@
+namespace report
+
+pub const HIDDEN: str = "[redacted]"
+
+pub struct Shared { pub text: str, pub hidden: u64 }
+
+priv const HOMES: [str; 12] = [
+    "file:/", "~/", "/home/", "/users/", "/root/", "/private/", "/tmp/", "/run/user/", "/documents and settings/", "/volumes/", "/mnt/", "c:/",
+]
+
+pub fn is_private(line: str) -> bool {
+    let bytes: [u8] = line
+    for at in 1..bytes.len() {
+        let before = bytes[at - 1]
+        if bytes[at] == '@' && before > ' ' && before != '(' && before != '[' && before != '{' { return true }
+    }
+    if !line.contains("/") && !line.contains("\\") { return false }
+    let plain = std.text.ascii_lower_str(line).replace("\\", "/")
+    for home in HOMES { if plain.contains(home) { return true } }
+    false
+}
+
+pub fn shared(text: str) -> Shared {
+    let out = ""
+    let hidden: u64 = 0
+    let source = lines.Text.of(std.bytes.of_str(text))
+    for i in 0..source.len() {
+        let line = std.text.from_utf8_lossy(source.line(i))
+        if !is_private(line) { out.push(line); continue }
+        hidden += 1
+        out.push(HIDDEN)
+        if line.ends_with("\n") { out.push("\n") }
+    }
+    Shared { text: out, hidden }
+}

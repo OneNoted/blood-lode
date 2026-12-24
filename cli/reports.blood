@@ -1,0 +1,29 @@
+namespace lode
+
+pub enum Form { Json, Markdown, Page { name: str } }
+
+pub fn request(r: repo.Repository, extent: Extent, releases: u64) -> report.Request fails { repo.Fault } {
+    report.Request {
+        title: if extent.title is .Some(title) { outline.single_line(title) } else { name_of(r) },
+        path: inside(extent.path)?, releases, commits: extent.commits, redact: extent.redact,
+    }
+}
+
+pub fn name_of(r: repo.Repository) -> str {
+    let folder = tree.file_name(if r.place.root.is_empty() { r.place.git_dir } else { r.place.root })
+    let plain = if folder.ends_with(".git") { folder[..folder.len() - 4].clone() } else { folder }
+    if plain.is_empty() { "repository" } else { plain }
+}
+
+pub fn save(found: report.Report, form: Form, output: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fault } {
+    let text = match form {
+        .Json => std.json.encode(found),
+        .Markdown => report.markdown(found),
+        .Page { .. } => report.page(found),
+    }
+    let target = output ?? if form is .Page { name } { name.clone() } else { "-" }
+    if target == "-" { return print(std.bytes.of_str(text))? }
+    std.sys.Fs.write_atomic(target, text) catch { error => fail repo.Fault.Io(error) }
+    let commits = found.releases.fold(0) { sum, edition => sum + edition.commits.len() }
+    std.sys.Stdio.eprintln("Wrote $target: ${found.releases.len()} of ${found.total_releases} releases, $commits of ${found.total_commits} commits, ${text.len() / 1024} KB")
+}

@@ -1,0 +1,108 @@
+namespace lode
+
+pub fn log(mut r: repo.Repository, tip: str, most: u64) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let out: Vec<u8> = []
+    let commit = r.commit(r.resolve(tip)?)?
+    for i in 0..most {
+        if i > 0 {
+            if commit.parents.is_empty() { break }
+            commit = r.commit(commit.parents[0])?
+        }
+        out.push_str("${commit.id}\t${commit.time}\t${outline.single_line(commit.subject)}\n")
+    }
+    out
+}
+
+pub fn walk(window: history.Window, most: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for at in window.rows(most) {
+        let commit = window.graph.commits[at]
+        out.push_str("${window.mark(at)}${commit.id}")
+        for parent in commit.parents { out.push_str(" $parent") }
+        out.push_str("\t${commit.time}\t${outline.single_line(commit.subject)}\n")
+    }
+    out
+}
+
+pub fn graph(mut r: repo.Repository, span: Span, most: u64) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let window = span.window(mut r)?
+    let labels = history.release_names(history.tags(mut r)?)
+    history.branch_names(r.names()?, mut labels)
+    draw(window, labels, most)?
+}
+
+pub fn draw(window: history.Window, labels: Map<git.Oid, Vec<str>>, most: u64) -> Vec<u8> fails { repo.Fault } {
+    let rows = window.rows(most)
+    let .Some(diagram) = window.graph.diagram(rows) else { fail repo.Fault.TooMuch(.Lanes) }
+    let out: Vec<u8> = []
+    for i in 0..rows.len() {
+        let commit = window.graph.commits[rows[i]]
+        let names = std.text.join(labels.get_cloned(commit.id) ?? [], " ")
+        out.push_str("${diagram.rows[i].dots(diagram.width)}\t${window.mark(rows[i])}${commit.id.short_hex(12)}\t$names\t${outline.single_line(commit.subject)}\n")
+        let links = diagram.rows[i].links(diagram.width)
+        if !links.is_empty() { out.push_str("$links\n") }
+    }
+    out
+}
+
+pub fn releases(time: history.Timeline) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for release in time.releases {
+        let tip = time.graph.commits[release.tip]
+        let base = if release.base is .Some(at) { "${time.graph.commits[at].id}" } else { "-" }
+        let names = if release.tags.is_empty() { "-" } else { std.text.join(release.tags, " ") }
+        out.push_str("${tip.id}\t$base\t${tip.time}\t${release.members.len()}\t$names\n")
+    }
+    out
+}
+
+pub fn trace(mut r: repo.Repository, commit: str, tip: str, json: bool) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let id = r.commit(r.resolve(commit)?)?.id
+    let found = history.timeline(mut r, tip)?.trace(id)?
+    if json { return std.bytes.of_str("${std.json.encode(found)}\n") }
+    let released = if found.tags.is_empty() { "pending\t${found.release}" } else { "release\t${found.release}\t${std.text.join(found.tags, "\t")}" }
+    std.bytes.of_str("commit\t${found.commit}\nentry\t${found.entry}\n$released\npath\t${found.path}\n")
+}
+
+pub fn contains(mut r: repo.Repository, commit: str, prefix: str, first_parent: bool) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let target = r.commit(r.resolve(commit)?)?.id
+    let tips: Vec<repo.Name> = []
+    for name in r.names()?.all {
+        if !name.full.starts_with(prefix) { continue }
+        let peeled = r.peel(name.id)?
+        if peeled.object.kind == .Commit { tips.push(repo.Name { full: name.full.clone(), id: peeled.id }) }
+    }
+    let graph = history.load(mut r, [tip.id for tip in tips])?
+    let out: Vec<u8> = []
+    let .Some(at) = graph.place(target) else { return out }
+    let known = graph.leads_to(at, first_parent)
+    for tip in tips { if graph.place(tip.id) is .Some(end) && known[end] { out.push_str("${tip.full}\n") } }
+    out
+}
+
+pub fn describe(mut r: repo.Repository, tip: str, style: DescribeStyle) -> str needs { std.sys.Fs } fails { repo.Fault } {
+    let graph = history.from(mut r, tip)?
+    let found = graph.nearest_tag(history.tags(mut r)?, history.Naming { lightweight: style.tags, first_parent: style.first_parent })?
+    let .Some(nearest) = found else {
+        if style.exact_match || !style.always { fail repo.Fault.NoTag(style.exact_match) }
+        return r.shortened(graph.commits[0].id, style.abbrev)?
+    }
+    if style.exact_match && nearest.distance > 0 { fail repo.Fault.NoTag(true) }
+    if style.abbrev == 0 || nearest.distance == 0 && !style.long { return nearest.name }
+    "${nearest.name}-${nearest.distance}-g${r.shortened(nearest.object, style.abbrev)?}"
+}
+
+pub fn tags(found: Vec<history.NamedTag>, annotated_only: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for tag in found {
+        if tag.note is .None && annotated_only { continue }
+        let place = "${tag.name}\t${tag.id}\t${tag.kind.name()}"
+        let .Some(note) = tag.note else {
+            out.push_str("$place\tlightweight\t-\t\n")
+            continue
+        }
+        let time = if note.time is .Some(seconds) { "$seconds" } else { "-" }
+        out.push_str("$place\tannotated\t$time\t${outline.single_line(note.subject)}\n")
+    }
+    out
+}

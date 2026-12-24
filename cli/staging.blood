@@ -1,0 +1,36 @@
+namespace lode
+
+pub fn index(staging: repo.Staging, style: IndexStyle, ending: patch.Ending) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for entry in staging.entries {
+        if style.unmerged && entry.stage == 0 { continue }
+        out.push_str("${entry.file.mode.octal()} ${entry.file.id} ${entry.stage}")
+        if style.flags { out.push_str(" ${flag_names(entry)}") }
+        out.push('\t')
+        patch.push_path(mut out, entry.file.path, ending)
+    }
+    out
+}
+
+priv fn flag_names(entry: repo.Staged) -> str {
+    let names: Vec<str> = []
+    if entry.unchanged { names.push("assume-valid") }
+    if entry.skipped { names.push("skip-worktree") }
+    if entry.planned { names.push("intent-to-add") }
+    if names.is_empty() { "-" } else { std.text.join(names, ",") }
+}
+
+pub fn staged(mut r: repo.Repository, rev: str, style: StagedStyle) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+    let staging = r.staged()?
+    let base: Option<git.Oid> = if rev == "HEAD" && r.names()?.find("HEAD") is .None { .None } else { version(mut r, rev)? }
+    let old = if base is .Some(root) { tree.list(mut r, root, "")? } else { [] }
+    let conflicts = staging.conflicts()
+    if !conflicts.is_empty() && !(style.format is .Names) { fail repo.Fault.Unmerged(conflicts[0].clone()) }
+    let changes = staging.compare(old)
+    let out = changed(mut r, changes, "", style.format, style.renames.renames, style.zero.ending())?
+    for path in conflicts {
+        out.push_str(if style.zero.zero { "U\0" } else { "U\t" })
+        patch.push_path(mut out, path, style.zero.ending())
+    }
+    out
+}

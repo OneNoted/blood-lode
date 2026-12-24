@@ -1,0 +1,58 @@
+namespace report
+
+pub struct Guide { pub outlines: Vec<Option<Contents>>, pub changes: Vec<Declarations> }
+
+priv const MAX_SOURCE: u64 = 33_554_432
+
+priv struct Index {
+    read: Vec<Option<outline.Outline>>
+    contents: Vec<Option<Contents>>
+    room: u64
+}
+
+pub fn declarations(editions: Vec<Edition>, bodies: Vec<Body>) -> Guide {
+    let index = Index { read: Vec.filled(bodies.len(), .None), contents: Vec.filled(bodies.len(), .None), room: MAX_SOURCE }
+    let changes: Vec<Declarations> = []
+    for edition in editions {
+        for file in edition.files { if file.lang == "Blood" { let _ = index.outline(bodies, file.source) } }
+        changes.push(index.changed(bodies, edition.changes.files))
+    }
+    Guide { outlines: index.contents, changes }
+}
+
+priv fn Index.outline(mut index: Index, bodies: Vec<Body>, at: u64) -> bool {
+    if index.contents[at] is .None {
+        let (status, found) = index.reading(bodies[at])
+        index.contents[at] = .Some(Contents { status, items: found.items.clone() })
+        if status is .Indexed { index.read[at] = .Some(found) }
+    }
+    index.read[at] is .Some(_)
+}
+
+priv fn Index.reading(mut index: Index, body: Body) -> (Reading, outline.Outline) {
+    let nothing = outline.Outline { items: [], forms: [] }
+    if body.redacted > 0 || !(body.status is .Text) { return (.Filtered, nothing) }
+    if body.bytes > index.room { return (.Capacity, nothing) }
+    index.room -= body.bytes
+    try { (.Indexed, outline.outline(outline.read(body.text)?)?) } catch { outline.Unreadable { .. } => (.Incomplete, nothing) }
+}
+
+priv fn Index.changed(mut index: Index, bodies: Vec<Body>, files: Vec<FileChange>) -> Declarations {
+    let old: Vec<outline.Symbol> = []
+    let new: Vec<outline.Symbol> = []
+    let skipped: u64 = 0
+    for i in 0..files.len() {
+        let file = files[i]
+        let prior = file.prior ?? ""
+        let before = file.from != NOTHING && language(prior) == "Blood"
+        let after = file.to != NOTHING && file.lang == "Blood"
+        if !before && !after || file.from == file.to && prior == file.path { continue }
+        if before && !index.outline(bodies, file.from) || after && !index.outline(bodies, file.to) {
+            skipped += 1
+            continue
+        }
+        if before && index.read[file.from] is .Some(found) { old.append_move(outline.symbols(found, i, prior)) }
+        if after && index.read[file.to] is .Some(found) { new.append_move(outline.symbols(found, i, file.path)) }
+    }
+    Declarations { events: outline.events(old, new), skipped }
+}

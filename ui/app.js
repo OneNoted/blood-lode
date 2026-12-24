@@ -81,7 +81,7 @@ function find() {
       const f=files[i]
       if (q.startsWith("@")) {
         if (f.lang!=="Blood") continue
-        for (const d of report.outlines[f.source].items) {
+        for (const d of report.outlines[f.source]?.items??[]) {
           if (!d.name.toLowerCase().includes(query)) continue
           result("code",d.kind+" "+d.name,f.path+" · "+d.line,()=>navigate(state.r,"Source",-1,i,"diff",d.line))
           if (box.childElementCount>=100) break
@@ -134,7 +134,7 @@ function about() {
     reviewing?report.title+" compares "+label(releases[1])+" and "+label(releases[0])+". The lists contain only commits unique to each endpoint. Shared history is outside the line attribution window. Dates use UTC.":report.title+" includes "+count(releases.length)+" of "+unit(report.total_releases,"release")+" and "+count(included)+" of "+unit(report.total_commits,"commit")+". Dates use UTC."+(report.shallow?" History ends at a shallow boundary.":""),
     reviewing?(comparison.mode==="direct"?"Each patch compares the selected tip with the opposite tip.":"Each patch compares the selected tip with their unique merge base."): "Releases follow first-parent tags. A release diff compares its tree with the previous release. A commit diff compares with its first parent, including for merges.",
     reviewing?"Choose an endpoint to see its complete tree and the changes leading to it. Individual commit patches always use the first parent.":"Chart columns show additions above and removals below the baseline on square-root scales. Wide histories combine adjacent commits within each release. The chart follows graph order from older to newer.",
-    unit(report.redacted,"line")+" redacted and "+unit(report.omitted,"preview")+" unavailable. Review source and historical content before sharing.",
+    (report.redacted?unit(report.redacted,"line")+" hidden. ":"")+(report.omitted?unit(report.omitted,"file")+" too large or not text. ":"")+"This page holds source code, also lines that were removed long ago. Look through it before you share it.",
     "Press / to search, J or K to step through filtered results and Esc to leave focus mode. Use the browser back and forward buttons to revisit views. All data lives in this page."
   ]) content.append(put("p","",text))
   if (report.scope) content.prepend(put("p","","Showing files under "+report.scope+". Commit subjects and graph links cover the whole selected history."))

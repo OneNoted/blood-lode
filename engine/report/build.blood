@@ -1,0 +1,185 @@
+namespace report
+
+@derive(std.Json)
+pub struct Request {
+    pub title: str
+    pub path: str = ""
+    pub releases: u64 = 12
+    pub commits: u64 = 2_000
+    pub redact: bool = false
+}
+
+priv const MAX_CHANGES: u64 = 100_000
+priv const MAX_FILES: u64 = 200_000
+priv const MAX_BARS: u64 = 128
+
+priv struct Builder {
+    pool: Pool
+    request: Request
+    commits: u64
+    changes: u64 = 0
+    files: u64 = 0
+}
+
+pub fn explore(mut r: repo.Repository, tip: str, move request: Request) -> Report needs { std.sys.Fs } fails { repo.Fault } {
+    let time = history.timeline(mut r, tip)?
+    let editions: Vec<Edition> = []
+    let builder = Builder { pool: Pool.new(request.redact), commits: request.commits, request }
+    for release in time.releases {
+        if editions.len() == builder.request.releases || !editions.is_empty() && builder.is_full() { break }
+        editions.push(builder.edition(mut r, time, release)?)
+    }
+    let report = builder.finish(r, move editions)?
+    report.tip = time.graph.commits[0].id.to_hex()
+    report.total_releases = time.releases.len()
+    report.total_commits = time.graph.len()
+    report
+}
+
+pub fn review(mut r: repo.Repository, left: str, right: str, base: Base, move request: Request) -> Report needs { std.sys.Fs } fails { repo.Fault } {
+    let (graph, split) = history.two_tips(mut r, left, right)?
+    if base is .Fork && split.bases.is_empty() { fail repo.Fault.Unrelated }
+    if base is .Fork && split.bases.len() > 1 { fail repo.Fault.ManyBases(split.bases.len()) }
+    let ends = [graph.place(r.commit(r.resolve(right)?)?.id) ?? 0, graph.place(r.commit(r.resolve(left)?)?.id) ?? 0]
+    let labels = history.release_names(history.tags(mut r)?)
+    let time = history.Timeline { graph, releases: [], labels }
+    let builder = Builder { pool: Pool.new(request.redact), commits: request.commits, request }
+    let editions: Vec<Edition> = []
+    for i in 0..2 {
+        let side: history.Side = if i == 0 { .Right } else { .Left }
+        let release = history.Release {
+            tip: ends[i],
+            base: .Some(if base is .Fork { split.bases[0] } else { ends[1 - i] }),
+            tags: time.labels.get_cloned(time.graph.commits[ends[i]].id) ?? [],
+            members: [at for at in 0..time.graph.len() if split.sides[at] == side],
+        }
+        editions.push(builder.edition(mut r, time, release)?)
+    }
+    let sides: Vec<str> = [builder.pool.label(right), builder.pool.label(left)]
+    let report = builder.finish(r, move editions)?
+    report.tip = report.releases[0].id.clone()
+    report.total_releases = 2
+    report.total_commits = split.left + split.right
+    report.comparison = .Some(Comparison { mode: base, common: split.shared, bases: [time.graph.commits[at].id.to_hex() for at in split.bases], sides })
+    report
+}
+
+priv fn Builder.is_full(builder: Builder) -> bool {
+    builder.commits == 0 || builder.changes >= MAX_CHANGES || builder.files >= MAX_FILES
+}
+
+priv fn Builder.edition(mut builder: Builder, mut r: repo.Repository, time: history.Timeline, release: history.Release) -> Edition needs { std.sys.Fs } fails { repo.Fault } {
+    let tip = time.graph.commits[release.tip].clone()
+    let base: Option<git.Oid> = if release.base is .Some(at) { .Some(time.graph.commits[at].tree) } else { .None }
+    let shown = release.members[..std.num.min(release.members.len(), builder.commits)]
+    builder.commits -= shown.len()
+    let files = builder.snapshot(mut r, tip.tree)?
+    let edition = Edition {
+        id: tip.id.to_hex(), time: tip.time, subject: builder.pool.label(tip.subject),
+        base: if release.base is .Some(at) { .Some(time.graph.commits[at].id.to_hex()) } else { .None },
+        tags: [builder.pool.label(tag) for tag in release.tags],
+        languages: languages(files, builder.pool.bodies), files,
+        changes: builder.compared(mut r, base, tip.tree)?,
+        commits: [], hidden: release.members.len() - shown.len(), diagram: time.graph.diagram(shown), focus: .None,
+    }
+    let arrivals = time.graph.arrivals(release)
+    for at in shown {
+        let commit = time.graph.commits[at].clone()
+        let before: Option<git.Oid> = if time.graph.first_parent(at) is .Some(parent) { .Some(time.graph.commits[parent].tree) } else { .None }
+        let changes = if before == base && commit.tree == tip.tree { edition.changes.clone() } else { builder.compared(mut r, before, commit.tree)? }
+        let .Some(arrival) = arrivals.get_view(at) else { continue }
+        edition.commits.push(Member {
+            id: commit.id.to_hex(), parents: [parent.to_hex() for parent in commit.parents],
+            subject: builder.pool.label(commit.subject), time: commit.time,
+            tags: [builder.pool.label(tag) for tag in time.labels.get_cloned(commit.id) ?? []],
+            changes,
+            arrival: Arrival {
+                entry: time.graph.commits[arrival.entry].id.to_hex(), arm: arrival.arm, steps: arrival.steps,
+                child: if arrival.child is .Some(child) { .Some(time.graph.commits[child].id.to_hex()) } else { .None },
+            },
+        })
+    }
+    if !builder.request.path.is_empty() { edition.focus = .Some(focus(edition)) }
+    edition
+}
+
+priv fn Builder.snapshot(mut builder: Builder, mut r: repo.Repository, root: git.Oid) -> Vec<File> needs { std.sys.Fs } fails { repo.Fault } {
+    let files: Vec<File> = []
+    for entry in tree.list(mut r, root, builder.request.path)? {
+        let source = builder.pool.file(mut r, Option.Some(entry))?
+        files.push(File { path: builder.pool.label(entry.path), mode: entry.mode.octal(), source, lang: language(entry.path) })
+    }
+    builder.files += files.len()
+    files
+}
+
+priv fn Builder.compared(mut builder: Builder, mut r: repo.Repository, old: Option<git.Oid>, new: git.Oid) -> Changes needs { std.sys.Fs } fails { repo.Fault } {
+    let changes = builder.pool.changes(mut r, old, new, builder.request.path)?
+    builder.changes += changes.files.len()
+    changes
+}
+
+priv fn Builder.finish(move builder: Builder, r: repo.Repository, move releases: Vec<Edition>) -> Report fails { repo.Fault } {
+    let path = builder.request.path.clone()
+    if !path.is_empty() && builder.files == 0 && builder.changes == 0 { fail repo.Fault.NoPath(path) }
+    let bodies = builder.pool.bodies
+    let cuts: Set<str> = Set.new()
+    for edition in releases {
+        for commit in edition.commits {
+            if commit.parents.is_empty() && git.Oid.try_from_hex(commit.id) is .Some(id) && r.is_cut(id) { cuts.insert(commit.id.clone()) }
+        }
+    }
+    let guide = declarations(releases, bodies)
+    Report {
+        title: builder.request.title.clone(), scope: path, tip: "", total_releases: 0, total_commits: 0,
+        shallow: cuts.len() > 0, redacted: bodies.fold(0) { sum, body => sum + body.redacted },
+        omitted: bodies.fold(0) { sum, body => sum + if body.status is .Text | .Empty { 0 } else { 1 } },
+        comparison: .None, activity: activity(releases, MAX_BARS), history: past(releases, bodies, cuts),
+        outlines: guide.outlines, symbols: guide.changes, notes: cards(releases, bodies), releases, bodies,
+    }
+}
+
+pub fn focus(edition: Edition) -> Focus {
+    let members = [i for i in 0..edition.commits.len() if edition.commits[i].changes.files.len() > 0]
+    let there = !edition.files.is_empty()
+    let status: Fate = if !edition.changes.files.is_empty() { if there { .Changed } else { .Removed } }
+        else if !members.is_empty() { .Reverted }
+        else if there { .Unchanged }
+        else { .Absent }
+    Focus { status, members }
+}
+
+pub fn languages(files: Vec<File>, bodies: Vec<Body>) -> Vec<Language> {
+    let totals: std.BTreeMap<str, Language> = std.BTreeMap.new()
+    for file in files {
+        let total = totals.get_cloned(file.lang) ?? Language { name: file.lang.clone(), files: 0, lines: 0 }
+        total.files += 1
+        total.lines += bodies[file.source].lines
+        totals.insert(file.lang.clone(), total)
+    }
+    [entry.1.clone() for entry in totals.entries_cloned()]
+}
+
+pub fn activity(editions: Vec<Edition>, most: u64) -> Vec<Activity> {
+    let total = editions.fold(0) { sum, edition => sum + edition.active().len() }
+    let stride = std.num.max((total + most - 1) / most, 1)
+    let bars: Vec<Activity> = []
+    let release = editions.len()
+    while release > 0 {
+        release -= 1
+        let commits = editions[release].commits
+        let members = editions[release].active()
+        let end = members.len()
+        while end > 0 {
+            let start = end - std.num.min(end, stride)
+            let bar = Activity { release, first: members[start], stop: members[end - 1] + 1, samples: end - start, added: 0, removed: 0 }
+            for i in start..end {
+                bar.added += commits[members[i]].changes.added
+                bar.removed += commits[members[i]].changes.removed
+            }
+            bars.push(bar)
+            end = start
+        }
+    }
+    bars
+}
