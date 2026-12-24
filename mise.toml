@@ -1,87 +1,35 @@
-[tools]
-python = "3.14.7"
-rust = "1.96.1"
-
-[tools."cargo:AfkaraLP/transfusion"]
-version = "rev:543fb88ec255ab785ac9098b5693c81f5394a580"
-locked = true
-install_env = { TRANSFUSION_RUNTIME = "0", CARGO_BUILD_JOBS = "2", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-
 [tasks.check]
-run = "transfusion check"
+run = "blood check"
+
+[tasks.lint]
+run = "blood lint $(git ls-files '*.blood')"
 
 [tasks.test]
-depends = ["check"]
-run = "transfusion test"
+run = "blood test"
 
-[tasks.run]
-run = "transfusion run --"
+[tasks.build]
+description = "Build the program into build/lode"
+run = ["mkdir -p build", "blood build -o build/lode"]
+
+[tasks.wasm]
+description = "Build the WebAssembly library into build/lode.wasm"
+run = ["mkdir -p build", "blood build wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/lode.wasm"]
+
+[tasks.embed]
+description = "Copy the page into the program after a change in ui/"
+run = "ui/embed.sh"
 
 [tasks.oracle]
-run = "python3 tools/verify.py"
+description = "Compare with Git (needs Git and Python); add paths to compare on your own repositories"
+depends = ["build"]
+run = "python3 tests/oracle/git.py"
 
-[tasks.demo]
-run = "python3 tools/fixture.py"
+[tasks.test-module]
+description = "Compare the WebAssembly library with the program, byte for byte (needs Node)"
+depends = ["build", "wasm"]
+run = "node tests/module.mjs"
 
-[tasks."test-packs"]
-run = "python3 tools/verify_packs.py"
-
-[tasks."test-graph"]
-run = "python3 tools/verify_graph.py"
-
-[tasks."test-diff"]
-run = "python3 tools/verify_diff.py"
-
-[tasks.rainfall]
-run = "python3 tools/rainfall.py"
-
-[tasks."test-lineage"]
-run = "python3 tools/verify_lineage.py"
-
-[tasks."test-catalog"]
-run = "python3 tools/verify_catalog.py"
-
-[tasks.explore]
-run = "transfusion run -- explore"
-
-[tasks."test-explore"]
-run = "python3 tools/verify_explorer.py"
-
-[tasks."test-scale"]
-run = "python3 tools/scale.py"
-
-[tasks."test-history"]
-run = "python3 tools/verify_history.py"
-
-[tasks."test-symbols"]
-run = "python3 tools/verify_symbols.py"
-
-[tasks.review]
-run = "transfusion run -- review"
-
-[tasks."test-review"]
-run = "python3 tools/verify_review.py"
-
-[tasks.workbench]
-run = "python3 tools/workbench.py"
-
-[tasks."test-staging"]
-run = "python3 tools/verify_staging.py"
-
-[tasks.gallery]
-run = "python3 tools/cloudbank.py"
-
-[tasks."test-notes"]
-run = "python3 tools/verify_notes.py"
-
-[tasks."test-words"]
-run = "python3 tools/verify_words.py"
-
-[tasks."test-tags"]
-run = "python3 tools/verify_tags.py"
-
-[tasks."test-search"]
-run = "python3 tools/verify_search.py"
-
-[tasks."test-scope"]
-run = "python3 tools/verify_scope.py"
+[tasks.test-page]
+description = "Use the page in headless Chromium (needs Node, Git, and CHROMIUM if it is not called chromium)"
+depends = ["build"]
+run = "node tests/page/run.mjs"
