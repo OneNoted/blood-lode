@@ -7,18 +7,18 @@ fn object_text(obj: Object) -> str {
 }
 
 fn peel(repo: Repository, value: str) -> NamedObject needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    let current = value
+    let current = value.clone()
     let expected = ""
     let first = TagNote {}
     for i in 0..24 {
         let obj = fetch(repo,current)?
         if expected != "" && obj.kind != expected { fail Invalid { why: "tag target has unexpected type" } }
-        if obj.kind != "tag" { return NamedObject { id: current, object: obj, tag: first } }
+        if obj.kind != "tag" { return NamedObject { id: current.clone(), object: obj, tag: first } }
         let text = object_text(obj)
         let link = annotation(text,repo.width)?
         if i == 0 {
             first = tag_note(text)
-            first.target = link.target
+            first.target = link.target.clone()
         }
         current = link.target
         expected = link.kind
@@ -44,10 +44,10 @@ fn history(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sys.F
     for i in 0..limit {
         let item = commit_at(repo,current)?
         if seen.get(item.id) ?? false { fail Invalid { why: "cycle in commit history" } }
-        seen.insert(item.id,true)
+        seen.insert(item.id.clone(),true)
         bytes.push_str(log_row(item))
         if item.parents.len() == 0 { break }
-        current = item.parents[0]
+        current = item.parents[0].clone()
     }
     bytes
 }

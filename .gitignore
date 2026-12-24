@@ -1,4 +1,2 @@
-/.tools/
 /build/
-__pycache__/
-*.pyc
+.blood/

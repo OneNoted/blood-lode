@@ -3,7 +3,7 @@ namespace lode
 fn form_of(text: str) -> Form fails { Invalid } {
     let source = analyze_blood(text)?
     assert source.forms.len() == 1 && source.outline.items.len() == 1
-    source.forms[0]
+    source.forms[0].clone()
 }
 
 test "textual formatting and comments do not create symbol changes" {

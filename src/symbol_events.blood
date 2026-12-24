@@ -7,6 +7,7 @@ struct Binding {
     form: Form,
 }
 
+@derive(std.Json)
 struct SymbolEvent {
     code: str,
     kind: str,
@@ -20,7 +21,7 @@ struct SymbolEvent {
 fn bind_items(mut result: Vec<Binding>, path: str, file: u64, source: Analysis) {
     for i in 0..source.forms.len() {
         let item = source.outline.items[i]
-        result.push(Binding { file: file, path: path, item: item, form: source.forms[i] })
+        result.push(Binding { file: file, path: path.clone(), item: item.clone(), form: source.forms[i].clone() })
     }
 }
 

@@ -1,6 +1,7 @@
 namespace lode
 
-copy struct Stripe {
+@derive(Copy, std.Json)
+struct Stripe {
     revision: u64,
     line: u64,
     count: u64,

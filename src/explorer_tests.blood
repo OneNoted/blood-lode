@@ -11,10 +11,12 @@ test "hostile repository text stays inside the data island" {
 }
 
 test "the bundle contains no unexpanded slots and keeps source separate from executable code" {
-    let site = explorer("{\"title\":\"Name\"}")?
-    assert site.starts_with("<!doctype html>")
-    assert site.contains("default-src 'none'")
-    assert site.contains("type=\"application/json\">{\"title\":\"Name\"}</script>")
-    assert !site.contains("{{payload}}") && !site.contains("{{script}}") && !site.contains("{{style}}")
-    assert !site.contains("<script src=") && !site.contains("<link")
+    provide { std.sys.SystemFs } {
+        let site = explorer("{\"title\":\"Name\"}")?
+        assert site.starts_with("<!doctype html>")
+        assert site.contains("default-src 'none'")
+        assert site.contains("type=\"application/json\">{\"title\":\"Name\"}</script>")
+        assert !site.contains("{{payload}}") && !site.contains("{{script}}") && !site.contains("{{style}}")
+        assert !site.contains("<script src=") && !site.contains("<link")
+    }
 }

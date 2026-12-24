@@ -1,7 +1,9 @@
 namespace lode
 
-copy struct Probe { slot: u64, line: u64 }
-copy struct Origin { revision: u64, line: u64 }
+@derive(Copy)
+struct Probe { slot: u64, line: u64 }
+@derive(Copy)
+struct Origin { revision: u64, line: u64 }
 
 struct Tracker {
     todo: Vec<Probe> = [],

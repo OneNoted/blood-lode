@@ -17,20 +17,20 @@ test "similarity keeps multibyte content and counts unbroken runs" {
 }
 
 fn proposed(path: str, index: u64, text: str) -> Prospect {
-    Prospect { path: path, index: index, content: profile(text) }
+    Prospect { path: path.clone(), index: index, content: profile(text) }
 }
 
 test "best available move takes precedence over a weaker first candidate" {
-    let old = [proposed("a/x",0,"1\n2\n3\n4\n"),proposed("b/y",1,"1\n2\n3\n5\n")]
-    let new = [proposed("c/y",2,"1\n2\n3\n6\n"),proposed("d/z",3,"4\n2\n1\n3\n")]
+    let old: Vec<Prospect> = [proposed("a/x",0,"1\n2\n3\n4\n"),proposed("b/y",1,"1\n2\n3\n5\n")]
+    let new: Vec<Prospect> = [proposed("c/y",2,"1\n2\n3\n6\n"),proposed("d/z",3,"4\n2\n1\n3\n")]
     let matches = ranked_moves(old,new)
     assert matches.len() == 2 && matches[0].from == 0 && matches[0].to == 3 && matches[0].score == 100
     assert matches[1].from == 1 && matches[1].to == 2 && matches[1].score == 75
 }
 
 test "same basename wins a tie and low similarity does not form a rename" {
-    let old = [proposed("a/name",0,"1\n2\n3\n"),proposed("b/tool",1,"1\n2\n4\n")]
-    let new = [proposed("c/tool",2,"1\n2\n9\n"),proposed("d/tool",3,"5\n6\n7\n")]
+    let old: Vec<Prospect> = [proposed("a/name",0,"1\n2\n3\n"),proposed("b/tool",1,"1\n2\n4\n")]
+    let new: Vec<Prospect> = [proposed("c/tool",2,"1\n2\n9\n"),proposed("d/tool",3,"5\n6\n7\n")]
     let matches = ranked_moves(old,new)
     assert matches.len() == 1 && matches[0].from == 1 && matches[0].score == 66
 }

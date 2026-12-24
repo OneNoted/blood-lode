@@ -1,6 +1,7 @@
 namespace lode
 
-copy struct Splice {
+@derive(Copy, std.Json)
+struct Splice {
     a: u64,
     b: u64,
     drop: u64,

@@ -24,7 +24,7 @@ fn word_chunks(text: str) -> WordChunks {
         } else if c == 32 || c == 9 {
             while at < n && text.byte(at) == c { at += 1 }
         }
-        parts.words.push(text[start..at])
+        parts.words.push(text[start..at].clone())
         parts.starts.push(at)
     }
     parts

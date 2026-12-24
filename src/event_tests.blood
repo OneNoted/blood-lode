@@ -46,7 +46,7 @@ test "unchanged declarations can move within a file without producing events" {
 test "symbol comparison rows quote both paths and use zeros for missing coordinates" {
     let a = blob("old\tone.blood","a")
     let b = blob("new.blood","b")
-    let files = [Change { code: "D", before: a, after: absent() },Change { code: "A", before: absent(), after: b }]
+    let files: Vec<Change> = [Change { code: "D", before: a.clone(), after: absent() },Change { code: "A", before: absent(), after: b.clone() }]
     let old = bindings(a.path,0,"fn wet() { 1 } fn drop() { }")?
     let new = bindings(b.path,1,"fn add() { }\nfn wet() { 2 }")?
     let rows = event_rows(symbol_events(old,new),files)
@@ -55,15 +55,17 @@ test "symbol comparison rows quote both paths and use zeros for missing coordina
 }
 
 test "direct symbol comparison reads changed regular files and honors the selected scope" {
-    let store = TreeStore {}
-    let old = Object { kind: "blob", data: std.text.to_bytes("fn wet() { 1 }") }
-    let new = Object { kind: "blob", data: std.text.to_bytes("fn wet() -> u64 { 2 }") }
-    retain(mut store.raw,branch_id(),Recovered { value: old })
-    retain(mut store.raw,tag_id(),Recovered { value: new })
-    let files = [Change { code: "M", before: blob("src/main.blood",branch_id()), after: blob("src/main.blood",tag_id()) }]
-    let edits = compare_symbols(cached_fixture(),files,"src",mut store)?
-    assert edits.len() == 1 && edits[0].code == "S"
-    assert compare_symbols(cached_fixture(),files,"docs",mut store)?.len() == 0
+    provide { std.sys.MemFs } {
+        let store = TreeStore {}
+        let old = Object { kind: "blob", data: std.bytes.of_str("fn wet() { 1 }") }
+        let new = Object { kind: "blob", data: std.bytes.of_str("fn wet() -> u64 { 2 }") }
+        retain(mut store.raw,branch_id(),Recovered { value: old })
+        retain(mut store.raw,tag_id(),Recovered { value: new })
+        let files: Vec<Change> = [Change { code: "M", before: blob("src/main.blood",branch_id()), after: blob("src/main.blood",tag_id()) }]
+        let edits = compare_symbols(cached_fixture(),files,"src",mut store)?
+        assert edits.len() == 1 && edits[0].code == "S"
+        assert compare_symbols(cached_fixture(),files,"docs",mut store)?.len() == 0
+    }
 }
 
 test "the selected release includes comparisons with its omitted predecessor" {

@@ -1,12 +1,12 @@
 namespace lode
 
 fn revision_view(id: str, parents: Vec<str>, files: Vec<DiffView>) -> Brief {
-    brief(node(id,0,parents),[],ComparisonView { files: files })
+    brief(node(id,0,parents),[],ComparisonView { files: files.clone() })
 }
 
 fn one_path(id: str, base: str, commits: Vec<Brief>, path: str, source: u64) -> Edition {
-    let file = FileView { path: path, mode: "100644", source: source, lang: "Blood" }
-    Edition { id: id, base: base, time: 0, tags: [], subject: id, files: [file], changes: ComparisonView {}, commits: commits }
+    let file = FileView { path: path.clone(), mode: "100644", source: source, lang: "Blood" }
+    Edition { id: id.clone(), base: base.clone(), time: 0, tags: [], subject: id.clone(), files: [file], changes: ComparisonView {}, commits: commits.clone() }
 }
 
 test "first parent attribution skips side branches and preserves original line coordinates across renamed files" {
@@ -19,7 +19,7 @@ test "first parent attribution skips side branches and preserves original line c
     let old = one_path("first","",[first],"old",a)
     let fresh = one_path("merge","first",[merge,side],"new",b)
     let cuts: Map<str,bool> = Map.new()
-    let trace = file_history([fresh,old],pool.rows,cuts)?
+    let trace = file_history([fresh.clone(),old.clone()],pool.rows,cuts)?
     assert trace.nodes.len() == 3 && trace.versions[0][0] == 2 && trace.versions[1][0] == 1
     let final = trace.nodes[2]
     assert final.previous == 1 && final.release == 0 && final.commit == 0 && final.change == 0

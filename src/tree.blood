@@ -29,7 +29,7 @@ fn tree_items(data: [u8], width: u64) -> Vec<Entry> fails { Invalid } {
         let name = field.after
         if name == "" || name == "." || name == ".." || name.contains("/") { fail Invalid { why: "invalid tree entry name" } }
         if names.get(name) ?? false { fail Invalid { why: "duplicate tree entry" } }
-        names.insert(name,true)
+        names.insert(name.clone(),true)
         let id = std.enc.hex_str(data[pos+1..end])
         entries.push(Entry { mode: mode, kind: entry_kind(mode)?, id: id, path: name })
         pos = end
@@ -43,7 +43,7 @@ fn display_path(path: str) -> str {
         let b = path.byte(i)
         if b < 32 || b == 34 || b == 92 || b >= 127 { quoted = true; break }
     }
-    if !quoted { return path }
+    if !quoted { return path.clone() }
     let out: Vec<u8> = [34u8]
     for i in 0..path.len() {
         let b = path.byte(i)

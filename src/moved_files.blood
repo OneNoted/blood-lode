@@ -12,9 +12,9 @@ fn apply_moves(items: Vec<Change>, moves: Vec<Move>) -> Vec<Change> {
     }
     let output: Vec<Change> = []
     for i in 0..items.len() {
-        let pair = paired.get(i) ?? { output.push(items[i]); continue }
+        let pair = paired.get(i) ?? { output.push(items[i].clone()); continue }
         if pair.from == i { continue }
-        output.push(Change { code: move_label(pair.score), before: items[pair.from].before, after: items[i].after })
+        output.push(Change { code: move_label(pair.score), before: items[pair.from].before.clone(), after: items[i].after.clone() })
     }
     output
 }
@@ -41,7 +41,7 @@ fn edited_moves(repo: Repository, items: Vec<Change>) -> Vec<Change> needs { std
         if items[i].code == "D" && items[i].before.mode.starts_with("100") { deleted.push(i) }
         if items[i].code == "A" && items[i].after.mode.starts_with("100") { added.push(i) }
     }
-    if deleted.len() == 0 || added.len() == 0 { return items }
+    if deleted.len() == 0 || added.len() == 0 { return items.clone() }
     if deleted.len()+added.len() > 256 || deleted.len()*added.len() > 4096 {
         fail Invalid { why: "too many rename candidates, use exact matching" }
     }

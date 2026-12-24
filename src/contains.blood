@@ -44,7 +44,7 @@ fn contains_revision(repo: Repository, revision: str, options: ContainmentOption
         if !name.starts_with(options.prefix) { continue }
         let item = peel(repo,follow(refs,name)?)?
         if item.object.kind != "commit" { continue }
-        selected.push(NamedTip { name: name, id: item.id })
+        selected.push(NamedTip { name: name.clone(), id: item.id.clone() })
         enqueue(mut roots,item.id)?
     }
     let graph = reachable(repo,roots.ids)?

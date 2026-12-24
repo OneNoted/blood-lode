@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct ReleaseTrace {
     commit: str,
     entry: str,
@@ -18,7 +19,7 @@ fn trace_revision(history: Timeline, target: str) -> ReleaseTrace fails { Invali
             let arrival = map.get(target) ?? fail Invalid { why: "missing integration" }
             let path = ancestry_path(map,target)?
             return ReleaseTrace {
-                commit: target, entry: arrival.entry, release: group.id, tags: group.tags,
+                commit: target.clone(), entry: arrival.entry.clone(), release: group.id.clone(), tags: group.tags.clone(),
                 path: path, steps: arrival.steps,
             }
         }
@@ -27,7 +28,7 @@ fn trace_revision(history: Timeline, target: str) -> ReleaseTrace fails { Invali
 }
 
 fn trace_text(trace: ReleaseTrace) -> str {
-    let rows = std.text.to_bytes("commit\t${trace.commit}\nentry\t${trace.entry}\n")
+    let rows = std.bytes.of_str("commit\t${trace.commit}\nentry\t${trace.entry}\n")
     if trace.tags.len() == 0 { rows.push_str("pending\t${trace.release}\n") }
     else {
         rows.push_str("release\t${trace.release}")

@@ -21,7 +21,7 @@ fn retain(mut store: ObjectStore, id: str, item: Recovered) {
         store.objects = Map.new()
         store.bytes = 0
     }
-    store.objects.insert(id,item)
+    store.objects.insert(id.clone(),item.clone())
     store.bytes += size
 }
 
@@ -40,5 +40,5 @@ fn replay(source: Recovered, plans: Vec<Vec<u8>>, names: Vec<str>, mut store: Ob
         if current.expanded > 134217728 { fail Invalid { why: "delta expansion exceeds 128 MiB" } }
         retain(mut store,names[left],current)
     }
-    current.value
+    current.value.clone()
 }

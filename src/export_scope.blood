@@ -16,11 +16,11 @@ fn export_scope(args: Vec<str>) -> ExportScope fails { Invalid } {
     let result = ExportScope {}
     let i = 0u64
     while i < args.len() {
-        let value = args[i]
+        let value = args[i].clone()
         i += 1
         if value == "--path" {
             if result.path != "" || i == args.len() { fail Invalid { why: "choose one path" } }
-            let path = args[i]
+            let path = args[i].clone()
             i += 1
             if !valid_path(path) || !traceable(path) || path.contains("\\") {
                 fail Invalid { why: "expected a shareable repository-relative path" }
@@ -32,12 +32,12 @@ fn export_scope(args: Vec<str>) -> ExportScope fails { Invalid } {
 }
 
 fn report_options(scope: ExportScope) -> ReportOptions fails { Invalid } {
-    let options = ReportOptions { path: scope.path }
+    let options = ReportOptions { path: scope.path.clone() }
     let values = scope.values
     if values.len() > 3 { fail Invalid { why: "expected [REV [COUNT [TITLE]]] [--path PATH]" } }
-    if values.len() >= 1 && values[0] != "" { options.revision = values[0] }
+    if values.len() >= 1 && values[0] != "" { options.revision = values[0].clone() }
     if values.len() >= 2 { options.count = decimal(values[1])? }
-    if values.len() >= 3 { options.title = values[2] }
+    if values.len() >= 3 { options.title = values[2].clone() }
     options
 }
 

@@ -27,7 +27,7 @@ fn scoped_changes(repo: Repository, left: str, right: str, path: str, mut store:
     let b = if new.kind == "tree" { new.id } else { "" }
     for change in stored_changes(repo,a,b,mut store)? {
         items.push(Change {
-            code: change.code, before: local_path(change.before,"$path/"),
+            code: change.code.clone(), before: local_path(change.before,"$path/"),
             after: local_path(change.after,"$path/"),
         })
     }

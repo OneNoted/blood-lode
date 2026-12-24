@@ -82,11 +82,11 @@ fn staging(data: [u8], bytes: u64) -> IndexFile fails { Invalid } {
     let body = data[0..data.len()-bytes]
     for i in 0..count {
         let item = staged_entry(body,mut at,version,bytes,previous)?
-        let path = item.item.path
+        let path = item.item.path.clone()
         if path < previous || path == previous && (stage == 0 || stage >= item.stage) {
             fail Invalid { why: "duplicate or unordered staging entries" }
         }
-        result.entries.push(item)
+        result.entries.push(item.clone())
         previous = path
         stage = item.stage
     }

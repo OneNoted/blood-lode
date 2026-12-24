@@ -14,6 +14,7 @@ fn describe_options(args: Vec<str>) -> DescribeOptions fails { Invalid } {
     let options = DescribeOptions {}
     let named = false
     for value in args {
+        let value = value.clone()
         if value == "--first-parent" { options.first = true }
         else if value == "--tags" { options.light = true }
         else if value == "--always" { options.always = true }
@@ -41,7 +42,7 @@ fn distinguish(id: str, other: str, width: u64) -> u64 {
 
 fn unique_prefix(repo: Repository, id: str, digits: u64) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let n = if digits < 4 { 4u64 } else { digits }
-    if n >= id.len() { return id }
+    if n >= id.len() { return "$id" }
     for other in loose_prefixes(repo,id[0..n])? { n = distinguish(id,other,n) }
     for pack in repo.packs {
         let index = pack.index
@@ -50,30 +51,31 @@ fn unique_prefix(repo: Repository, id: str, digits: u64) -> str needs { std.sys.
         if pos < index.rows.len() && index.rows[pos].id == id { pos += 1 }
         if pos < index.rows.len() { n = distinguish(id,index.rows[pos].id,n) }
     }
-    id[0..n]
+    let prefix = id[0..n].clone()
+    prefix
 }
 
 fn description(tag: TagDistance, short: str, options: DescribeOptions) -> str fails { Invalid } {
     if options.exact && (tag.name == "" || tag.distance != 0) { fail Invalid { why: "no tag exactly matches this commit" } }
     if tag.name == "" {
-        if options.always { return short }
+        if options.always { return "$short" }
         fail Invalid { why: "no eligible reachable tag, try --tags or --always" }
     }
-    if options.width == 0 || (tag.distance == 0 && !options.long) { return tag.name }
+    if options.width == 0 || (tag.distance == 0 && !options.long) { return tag.name.clone() }
     "${tag.name}-${tag.distance}-g$short"
 }
 
 fn description_object(tag: TagDistance, tip: str) -> str {
-    if tag.distance == 0 && tag.target != "" { tag.target } else { tip }
+    if tag.distance == 0 && tag.target != "" { tag.target.clone() } else { tip.clone() }
 }
 
 fn describe(repo: Repository, options: DescribeOptions) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let tip = start_commit(repo,options.name)?
-    let graph = reachable(repo,[tip])?
+    let graph = reachable(repo,[tip.clone()])?
     let tags = tag_targets(repo)?
     let tag = nearest_tag(graph,tip,tags,options.light,options.first)?
     let need = if tag.name == "" { options.always } else { options.width > 0 && (tag.distance > 0 || options.long) }
-    let short = if need { unique_prefix(repo,description_object(tag,tip),options.width)? } else { "" }
+    let short = if need { let named = description_object(tag,tip); unique_prefix(repo,named,options.width)? } else { "" }
     description(tag,short,options)?
 }
 

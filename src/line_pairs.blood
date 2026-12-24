@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct LinePair {
     left: u64,
     right: u64,
@@ -26,7 +27,7 @@ fn line_words(line: str) -> LineWords {
         if c < 128 && !word_byte(c) { continue }
         let length = if word.len() > 8 { 8u64 } else { word.len() }
         let prior = weights.weights.get(word) ?? 0u64
-        weights.weights.insert(word,prior+length)
+        weights.weights.insert(word.clone(),prior+length)
         weights.size += length
     }
     LineWords { core: line.trim(), chunks: chunks, profile: weights }

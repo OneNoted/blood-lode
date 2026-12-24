@@ -11,7 +11,7 @@ test "expanded bases retain their depth and byte cost" {
     assert store.bytes == 5 && result.data[0] == 2
     let mid = store.objects.get("mid") ?? fail Invalid { why: "missing middle" }
     assert mid.depth == 1 && mid.expanded == 3 && mid.programs == 6
-    let replayed = replay(mid,[plans[0]],["last"],mut store)?
+    let replayed = replay(mid,[plans[0].clone()],["last"],mut store)?
     assert replayed.data == result.data && store.bytes == 5
     let last = store.objects.get("last") ?? fail Invalid { why: "missing tip" }
     assert last.depth == 2 && last.programs == 11 && last.expanded == 5
@@ -25,7 +25,7 @@ test "cached parents cannot bypass depth, program or expansion limits" {
         if limit == 1 { start.expanded = 134217726 }
         if limit == 2 { start.programs = 33554430 }
         let store = ObjectStore {}
-        let bad = try { replay(start,[plan],["x"],mut store)?; false } catch { Invalid { .. } => true }
+        let bad = try { replay(start,[plan.clone()],["x"],mut store)?; false } catch { Invalid { .. } => true }
         assert bad && store.bytes == 0
     }
 }
@@ -48,47 +48,53 @@ fn cached_fixture() -> Repository {
 }
 
 test "a repeated subtree is mounted under each parent without modifying cached names" {
-    let store = TreeStore {}
-    let raw: Vec<u8> = []
-    tree_item(mut raw,"100644 rain",20)
-    retain(mut store.raw,branch_id(),Recovered { value: Object { kind: "tree", data: raw } })
-    let head: Vec<u8> = []
-    tree_item(mut head,"40000 east",20)
-    tree_item(mut head,"40000 west",20)
-    retain(mut store.raw,tag_id(),Recovered { value: Object { kind: "tree", data: head } })
-    let repo = cached_fixture()
-    let files = stored_snapshot(repo,tag_id(),mut store)?
-    assert files.len() == 2 && files[0].path == "east/rain" && files[1].path == "west/rain"
-    store.raw = ObjectStore {}
-    let changes = stored_changes(repo,"",tag_id(),mut store)?
-    assert changes.len() == 2 && changes[0].after.path == files[0].path
-    assert stored_items(repo,branch_id(),mut store)?[0].path == "rain" && store.entries == 3
+    provide { std.sys.MemFs } {
+        let store = TreeStore {}
+        let raw: Vec<u8> = []
+        tree_item(mut raw,"100644 rain",20)
+        retain(mut store.raw,branch_id(),Recovered { value: Object { kind: "tree", data: raw } })
+        let head: Vec<u8> = []
+        tree_item(mut head,"40000 east",20)
+        tree_item(mut head,"40000 west",20)
+        retain(mut store.raw,tag_id(),Recovered { value: Object { kind: "tree", data: head } })
+        let repo = cached_fixture()
+        let files = stored_snapshot(repo,tag_id(),mut store)?
+        assert files.len() == 2 && files[0].path == "east/rain" && files[1].path == "west/rain"
+        store.raw = ObjectStore {}
+        let changes = stored_changes(repo,"",tag_id(),mut store)?
+        assert changes.len() == 2 && changes[0].after.path == files[0].path
+        assert stored_items(repo,branch_id(),mut store)?[0].path == "rain" && store.entries == 3
+    }
 }
 
 test "an oversized tree is served without displacing small cached directories" {
-    let store = TreeStore { limit: 1 }
-    let raw: Vec<u8> = []
-    tree_item(mut raw,"100644 rain",20)
-    tree_item(mut raw,"100644 sun",20)
-    retain(mut store.raw,branch_id(),Recovered { value: Object { kind: "tree", data: raw } })
-    assert stored_items(cached_fixture(),branch_id(),mut store)?.len() == 2
-    assert store.nodes.len() == 0 && store.bytes == 0
+    provide { std.sys.MemFs } {
+        let store = TreeStore { limit: 1 }
+        let raw: Vec<u8> = []
+        tree_item(mut raw,"100644 rain",20)
+        tree_item(mut raw,"100644 sun",20)
+        retain(mut store.raw,branch_id(),Recovered { value: Object { kind: "tree", data: raw } })
+        assert stored_items(cached_fixture(),branch_id(),mut store)?.len() == 2
+        assert store.nodes.len() == 0 && store.bytes == 0
+    }
 }
 
 test "previews use the export object store and still apply text filtering" {
-    let pool = new_pool()
-    let obj = Object { kind: "blob", data: std.text.to_bytes("name@example.invalid\n") }
-    retain(mut pool.trees.raw,branch_id(),Recovered { value: obj })
-    let entry = Entry { path: "note", id: branch_id(), mode: "100644", kind: "blob" }
-    let n = source_index(cached_fixture(),entry,mut pool)?
-    assert pool.rows[n].text == "[redacted]\n"
+    provide { std.sys.MemFs } {
+        let pool = new_pool()
+        let obj = Object { kind: "blob", data: std.bytes.of_str("name@example.invalid\n") }
+        retain(mut pool.trees.raw,branch_id(),Recovered { value: obj })
+        let entry = Entry { path: "note", id: branch_id(), mode: "100644", kind: "blob" }
+        let n = source_index(cached_fixture(),entry,mut pool)?
+        assert pool.rows[n].text == "[redacted]\n"
+    }
 }
 
 fn scoped_store() -> TreeStore {
     let store = TreeStore {}
     let unrelated = Entry { mode: "040000", kind: "tree", path: "unrelated", id: "not-loaded" }
     let source = Entry { mode: "040000", kind: "tree", path: "src", id: "left" }
-    store.nodes.insert("old",[source,unrelated])
+    store.nodes.insert("old",[source.clone(),unrelated.clone()])
     source.id = "right"
     store.nodes.insert("next",[source,unrelated])
     store.nodes.insert("left",[blob("rain",branch_id()),blob("wind",branch_id())])
@@ -97,51 +103,61 @@ fn scoped_store() -> TreeStore {
 }
 
 test "a scoped snapshot avoids unrelated objects and leaves cached names unchanged" {
-    let repo = cached_fixture()
-    let store = scoped_store()
-    let one = scoped_files(repo,"old","src/rain",mut store)?
-    assert one.len() == 1 && one[0].path == "src/rain" && one[0].id == branch_id()
-    let src = scoped_files(repo,"next","src",mut store)?
-    assert src.len() == 2 && src[1].path == "src/snow"
-    assert stored_items(repo,"right",mut store)?[1].path == "snow"
+    provide { std.sys.MemFs } {
+        let repo = cached_fixture()
+        let store = scoped_store()
+        let one = scoped_files(repo,"old","src/rain",mut store)?
+        assert one.len() == 1 && one[0].path == "src/rain" && one[0].id == branch_id()
+        let src = scoped_files(repo,"next","src",mut store)?
+        assert src.len() == 2 && src[1].path == "src/snow"
+        assert stored_items(repo,"right",mut store)?[1].path == "snow"
+    }
 }
 
 test "missing paths and files used as directories do not trigger traversal" {
-    let store = scoped_store()
-    for path in ["src/nothing","src/rain/more","extra"] {
-        assert scoped_files(cached_fixture(),"old",path,mut store)?.len() == 0
+    provide { std.sys.MemFs } {
+        let store = scoped_store()
+        for path in ["src/nothing","src/rain/more","extra"] {
+            assert scoped_files(cached_fixture(),"old",path,mut store)?.len() == 0
+        }
+        assert scoped_files(cached_fixture(),"","src",mut store)?.len() == 0
     }
-    assert scoped_files(cached_fixture(),"","src",mut store)?.len() == 0
 }
 
 test "cached file history resolves just the previous path before attempting a rename" {
-    let store = scoped_store()
-    let item = blob("src/rain",tag_id())
-    let change = previous_file(cached_fixture(),item,"old","next",true,mut store)?
-    assert change.code == "M" && change.before.id == branch_id()
+    provide { std.sys.MemFs } {
+        let store = scoped_store()
+        let item = blob("src/rain",tag_id())
+        let change = previous_file(cached_fixture(),item,"old","next",true,mut store)?
+        assert change.code == "M" && change.before.id == branch_id()
+    }
 }
 
 test "scoped changes visit just the requested tree and preserve path names" {
-    let store = scoped_store()
-    let repo = cached_fixture()
-    let items = scoped_changes(repo,"old","next","src",mut store)?
-    assert items.len() == 3
-    assert items[0].before.path == "src/rain" && items[0].after.path == "src/rain"
-    assert items[1].after.path == "src/snow" && items[2].before.path == "src/wind"
-    let one = scoped_changes(repo,"old","next","src/wind",mut store)?
-    assert one.len() == 1 && one[0].code == "D"
-    assert scoped_changes(repo,"old","next","src/nothing",mut store)?.len() == 0
+    provide { std.sys.MemFs } {
+        let store = scoped_store()
+        let repo = cached_fixture()
+        let items = scoped_changes(repo,"old","next","src",mut store)?
+        assert items.len() == 3
+        assert items[0].before.path == "src/rain" && items[0].after.path == "src/rain"
+        assert items[1].after.path == "src/snow" && items[2].before.path == "src/wind"
+        let one = scoped_changes(repo,"old","next","src/wind",mut store)?
+        assert one.len() == 1 && one[0].code == "D"
+        assert scoped_changes(repo,"old","next","src/nothing",mut store)?.len() == 0
+    }
 }
 
 test "scoped root additions and file-to-directory transitions retain both sides" {
-    let store = scoped_store()
-    let repo = cached_fixture()
-    store.nodes.insert("file",[blob("src",branch_id())])
-    let from = scoped_changes(repo,"file","next","src",mut store)?
-    assert from.len() == 3
-    assert from[0].before.path == "src" && from[0].code == "D" && from[1].code == "A"
-    let to = scoped_changes(repo,"next","file","src",mut store)?
-    assert to[0].after.path == "src" && to[0].code == "A" && to[1].code == "D"
-    let root = scoped_changes(repo,"","old","src",mut store)?
-    assert root.len() == 2 && root[1].after.path == "src/wind"
+    provide { std.sys.MemFs } {
+        let store = scoped_store()
+        let repo = cached_fixture()
+        store.nodes.insert("file",[blob("src",branch_id())])
+        let from = scoped_changes(repo,"file","next","src",mut store)?
+        assert from.len() == 3
+        assert from[0].before.path == "src" && from[0].code == "D" && from[1].code == "A"
+        let to = scoped_changes(repo,"next","file","src",mut store)?
+        assert to[0].after.path == "src" && to[0].code == "A" && to[1].code == "D"
+        let root = scoped_changes(repo,"","old","src",mut store)?
+        assert root.len() == 2 && root[1].after.path == "src/wind"
+    }
 }

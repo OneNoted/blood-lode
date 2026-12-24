@@ -14,7 +14,7 @@ fn commit_tags(repo: Repository, graph: Graph) -> Map<str,Vec<str>> needs { std.
     for name in names {
         if !name.starts_with("refs/tags/") { continue }
         let target = follow(refs,name)?
-        let id = target
+        let id = target.clone()
         if (graph.index.get(id) ?? graph.items.len()) == graph.items.len() {
             let item = peel(repo,target)?
             if item.object.kind != "commit" { continue }
@@ -22,15 +22,15 @@ fn commit_tags(repo: Repository, graph: Graph) -> Map<str,Vec<str>> needs { std.
         }
         let index = graph.index.get(id) ?? continue
         let tags = labels.get(id) ?? []
-        tags.push(name[10..name.len()])
-        labels.insert(id,tags)
+        tags.push(name[10..name.len()].clone())
+        labels.insert(id.clone(),tags)
     }
     labels
 }
 
 fn timeline(repo: Repository, name: str) -> Timeline needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let tip = start_commit(repo,name)?
-    let graph = reachable(repo,[tip])?
+    let graph = reachable(repo,[tip.clone()])?
     let tags = commit_tags(repo,graph)?
     Timeline { graph: graph, groups: intervals(graph,tip,tags)?, labels: tags }
 }

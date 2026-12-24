@@ -119,7 +119,7 @@ fn blood_tokens(text: str) -> Vec<Lexeme> fails { Invalid } {
             cursor.at += 1
             while cursor.at < text.len() && text.byte(cursor.at)&192 == 128 { cursor.at += 1 }
         }
-        let value = text[start..cursor.at]
+        let value = text[start..cursor.at].clone()
         tokens.push(Lexeme { text: value, start: start, stop: cursor.at, line: first, last: cursor.line, literal: literal })
     }
     tokens

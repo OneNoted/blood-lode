@@ -14,8 +14,8 @@ fn milestones(graph: Graph, tip: str, tags: Map<str,Vec<str>>) -> Vec<Release> f
         let i = graph.index.get(current) ?? fail Invalid { why: "missing release commit" }
         let labels = tags.get(current) ?? []
         if groups.len() == 0 || labels.len() > 0 {
-            if groups.len() > 0 { groups[groups.len()-1].base = current }
-            groups.push(Release { id: current, tags: labels })
+            if groups.len() > 0 { groups[groups.len()-1].base = current.clone() }
+            groups.push(Release { id: current.clone(), tags: labels })
         }
         let item = graph.items[i]
         if item.parents.len() == 0 { break }
@@ -33,7 +33,7 @@ fn intervals(graph: Graph, tip: str, tags: Map<str,Vec<str>>) -> Vec<Release> fa
     while slot > 0 {
         slot -= 1
         let root = graph.index.get(groups[slot].id) ?? fail Invalid { why: "missing interval root" }
-        let queue = [root]
+        let queue: Vec<u64> = [root]
         owner[root] = slot
         let offset = 0u64
         while offset < queue.len() {

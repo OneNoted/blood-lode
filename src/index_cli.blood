@@ -49,7 +49,7 @@ fn working_index(repo: Repository) -> IndexFile needs { std.sys.Fs } fails { Inv
 fn index_at(index: IndexFile, path: str, stage: u64) -> Entry fails { Invalid } {
     if !valid_path(path) || stage > 3 { fail Invalid { why: "choose a relative path and stage from 0 to 3" } }
     for entry in index.entries {
-        if entry.item.path == path && entry.stage == stage { return entry.item }
+        if entry.item.path == path && entry.stage == stage { return entry.item.clone() }
     }
     fail Invalid { why: "stage $stage unavailable for ${display_path(path)}" }
 }
@@ -72,7 +72,7 @@ fn index_cli(command: str, path: str, first: str) needs { std.sys.Env, std.sys.F
     let bytes = if stage {
         stage_content(repo,index,first,decimal(std.sys.Env.arg(3) ?? "0")?)?
     } else {
-        index_rows(index,index_options([first,std.sys.Env.arg(3) ?? "",std.sys.Env.arg(4) ?? ""])?)
+        index_rows(index,index_options([first.clone(),std.sys.Env.arg(3) ?? "",std.sys.Env.arg(4) ?? ""])?)
     }
     std.sys.Stdio.write_out(bytes.view_of())?
 }

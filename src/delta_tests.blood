@@ -1,14 +1,14 @@
 namespace lode
 
 test "copy and literal instructions compose in output order" {
-    let source = std.text.to_bytes("spring field")
+    let source = std.bytes.of_str("spring field")
     let plan: Vec<u8> = [12,16,144,6,5,32,114,97,105,110,145,7,5]
     let out = expand(source.view_of(),plan.view_of())?
     assert (std.text.from_utf8_slice(out.view_of()) ?? "") == "spring rainfield"
 }
 
 test "copy instructions may omit low bytes or encode a 64 KiB default" {
-    let source = std.text.to_bytes(std.text.repeat("A",65536))
+    let source = std.bytes.of_str(std.text.repeat("A",65536))
     source[256] = 90u8
     let plan: Vec<u8> = [128,128,4,128,128,4,128]
     let all = expand(source.view_of(),plan.view_of())?

@@ -5,12 +5,14 @@ struct Link {
     parents: Vec<str>,
 }
 
-copy struct Edge {
+@derive(Copy, std.Json)
+struct Edge {
     lane: u64,
     target: u64,
     joins: bool,
 }
 
+@derive(std.Json)
 struct LaneRow {
     lane: u64,
     incoming: bool,
@@ -18,6 +20,7 @@ struct LaneRow {
     edges: Vec<Edge> = [],
 }
 
+@derive(std.Json)
 struct Diagram {
     rows: Vec<LaneRow> = [],
     width: u64 = 0,
@@ -55,7 +58,7 @@ fn next_lanes(link: Link, positions: Map<str,u64>, mut active: Vec<str>) -> Lane
         let joins = slot < active.len()
         if !joins {
             slot = if row.edges.len() == 0 { lane } else { free_lane(mut active) }
-            active[slot] = parent
+            active[slot] = parent.clone()
             if target == 0 { temporary.push(slot) }
         }
         row.edges.push(Edge { lane: slot, target: target, joins: joins })

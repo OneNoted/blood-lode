@@ -12,9 +12,9 @@ fn topology(items: Vec<Commit>) -> Graph fails { Invalid } {
     let children: Vec<u64> = []
     let generation: Vec<u64> = []
     for i in 0..items.len() {
-        let id = items[i].id
+        let id = items[i].id.clone()
         if (index.get(id) ?? items.len()) != items.len() { fail Invalid { why: "duplicate commit $id" } }
-        index.insert(id,i)
+        index.insert(id.clone(),i)
         children.push(0u64)
         generation.push(1u64)
     }
@@ -48,5 +48,5 @@ fn topology(items: Vec<Commit>) -> Graph fails { Invalid } {
             if generation[i] >= generation[child] { generation[child] = generation[i]+1 }
         }
     }
-    Graph { items: items, order: order, generation: generation, index: index }
+    Graph { items: items.clone(), order: order, generation: generation, index: index }
 }

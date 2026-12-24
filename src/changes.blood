@@ -11,7 +11,7 @@ fn absent() -> Entry {
 }
 
 fn changed_path(item: Change) -> str {
-    if item.after.path == "" { item.before.path } else { item.after.path }
+    if item.after.path == "" { item.before.path.clone() } else { item.after.path.clone() }
 }
 
 fn change_kind(old: Entry, new: Entry) -> str {
@@ -27,12 +27,12 @@ fn by_path(old: Vec<Entry>, new: Vec<Entry>) -> Vec<Change> {
     let right: Map<str,Entry> = Map.new()
     let names: Map<str,bool> = Map.new()
     for item in old {
-        left.insert(item.path,item)
-        names.insert(item.path,true)
+        left.insert(item.path.clone(),item.clone())
+        names.insert(item.path.clone(),true)
     }
     for item in new {
-        right.insert(item.path,item)
-        names.insert(item.path,true)
+        right.insert(item.path.clone(),item.clone())
+        names.insert(item.path.clone(),true)
     }
     let ordered = names.keys()
     ordered.sort()

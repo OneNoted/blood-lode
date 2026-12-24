@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Preview {
     id: str,
     status: str,
@@ -24,7 +25,7 @@ fn new_pool() -> SourcePool {
 }
 
 fn preview(id: str, data: [u8], remaining: u64) -> Preview fails { Invalid } {
-    let body = Preview { id: id, bytes: data.len(), status: "large" }
+    let body = Preview { id: id.clone(), bytes: data.len(), status: "large" }
     if data.len() > 524288 { return body }
     let raw = try { contents(data)? } catch { Invalid { .. } => return body }
     if raw.binary { body.status = "binary"; return body }
@@ -42,8 +43,8 @@ fn remember_body(mut store: SourcePool, body: Preview) -> u64 {
     let index = store.index.get(body.id) ?? 0u64
     if index != 0 { return index }
     let next = store.rows.len()
-    store.index.insert(body.id,next)
-    store.rows.push(body)
+    store.index.insert(body.id.clone(),next)
+    store.rows.push(body.clone())
     store.bytes += body.text.len()
     store.redacted += body.redacted
     if body.status != "text" { store.omitted += 1 }
@@ -56,7 +57,7 @@ fn source_index(repo: Repository, entry: Entry, mut store: SourcePool) -> u64 ne
     if found != 0 { return found }
     if store.rows.len() > 50000 { fail Invalid { why: "over 50000 distinct files, export fewer releases" } }
     if entry.mode == "160000" {
-        return remember_body(mut store,Preview { id: entry.id, status: "gitlink" })
+        return remember_body(mut store,Preview { id: entry.id.clone(), status: "gitlink" })
     }
     let obj = fetch_with(repo,entry.id,mut store.trees.raw)?
     if obj.kind != "blob" { fail Invalid { why: "file must reference a blob" } }

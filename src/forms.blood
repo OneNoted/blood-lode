@@ -36,7 +36,7 @@ fn analyze_blood(text: str) -> Analysis fails { Invalid } {
     let tokens = blood_tokens(text)?
     let result = Analysis { outline: Outline { status: "indexed" } }
     for range in definitions(tokens)? {
-        result.outline.items.push(range.item)
+        result.outline.items.push(range.item.clone())
         result.forms.push(structural_form(tokens,range))
     }
     result

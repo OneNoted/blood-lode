@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct PackageDelta {
     current: PackageInfo = PackageInfo {},
     prior: PackageInfo = PackageInfo {},
@@ -20,9 +21,9 @@ fn package_version_change(prior: PackageInfo, current: PackageInfo) -> str {
 
 fn dependency_difference(left: Vec<str>, right: Vec<str>) -> Vec<str> {
     let known: Map<str,bool> = Map.new()
-    for name in right { known.insert(name,true) }
+    for name in right { known.insert(name.clone(),true) }
     let result: Vec<str> = []
-    for name in left { if !known.contains(name) { result.push(name) } }
+    for name in left { if !known.contains(name) { result.push(name.clone()) } }
     result
 }
 
@@ -36,7 +37,7 @@ fn package_delta(group: Edition, bodies: Vec<Preview>) -> PackageDelta {
         }
     }
     if group.base != "" {
-        result.prior = result.current
+        result.prior = result.current.clone()
         for file in group.changes.files {
             if file.path != path && file.prior != path { continue }
             result.prior = if file.prior == path && file.prior_mode.starts_with("100") {
@@ -55,8 +56,8 @@ fn package_delta(group: Edition, bodies: Vec<Preview>) -> PackageDelta {
     for label in group.tags {
         let version = try { semantic(label)?; true } catch { Invalid { .. } => false }
         if !version { continue }
-        if result.tag == "" { result.tag = label }
-        if movement(new.version,label) == "same" { result.tag = label; break }
+        if result.tag == "" { result.tag = label.clone() }
+        if movement(new.version,label) == "same" { result.tag = label.clone(); break }
     }
     if result.tag != "" && new.version != "" { result.mismatch = movement(new.version,result.tag) != "same" }
     result

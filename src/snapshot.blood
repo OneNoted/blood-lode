@@ -10,7 +10,7 @@ fn valid_path(path: str) -> bool {
 
 fn child(entries: Vec<Entry>, name: str) -> Entry fails { Invalid } {
     for item in entries {
-        if item.path == name { return item }
+        if item.path == name { return item.clone() }
     }
     fail Invalid { why: "no entry named ${display_path(name)}" }
 }
@@ -42,13 +42,13 @@ fn optional_path(repo: Repository, tree: str, path: str) -> Entry needs { std.sy
 fn stored_path(repo: Repository, tree: str, path: str, mut store: TreeStore) -> Entry needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if !valid_path(path) { fail Invalid { why: "expected a relative tree path" } }
     if tree == "" { return absent() }
-    let item = Entry { mode: "040000", kind: "tree", id: tree, path: "" }
+    let item = Entry { mode: "040000", kind: "tree", id: tree.clone(), path: "" }
     for component in path.split("/") {
         if item.kind != "tree" { return absent() }
         let entries = stored_items(repo,item.id,mut store)?
         item = child(entries,component) ?? return absent()
     }
-    item.path = path
+    item.path = path.clone()
     item
 }
 
@@ -71,7 +71,7 @@ fn descend(repo: Repository, id: str, prefix: str, depth: u64, mut output: Vec<E
             descend(repo,item.id,"$path/",depth+1,mut output,mut visits,mut store)?
         } else {
             if output.len() >= 250000 { fail Invalid { why: "too many files" } }
-            output.push(Entry { mode: item.mode, kind: item.kind, id: item.id, path: path })
+            output.push(Entry { mode: item.mode.clone(), kind: item.kind.clone(), id: item.id.clone(), path: path })
         }
     }
 }

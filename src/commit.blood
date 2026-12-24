@@ -32,7 +32,7 @@ fn identity(raw: str) -> Identity fails { Invalid } {
 
 fn parse_commit(id: str, text: str) -> Commit fails { Invalid } {
     let parts = text.split_once("\n\n") ?? fail Invalid { why: "missing commit header" }
-    let record = Commit { id: id, message: parts.after }
+    let record = Commit { id: id.clone(), message: parts.after.clone() }
     let author = false
     let committer = false
     for line in parts.before.split("\n") {
@@ -65,7 +65,7 @@ fn annotation(text: str, width: u64) -> Annotation fails { Invalid } {
         fail Invalid { why: "incomplete annotated tag" }
     }
     let target = object_name(lines[0][7..lines[0].len()],width)?
-    let kind = lines[1][5..lines[1].len()]
+    let kind = lines[1].clone()[5..lines[1].len()]
     if kind != "commit" && kind != "tree" && kind != "tag" && kind != "blob" { fail Invalid { why: "unknown tag target" } }
-    Annotation { target: target, kind: kind, name: single_line(lines[2][4..lines[2].len()]) }
+    Annotation { target: target, kind: kind.clone(), name: single_line(lines[2][4..lines[2].len()]) }
 }

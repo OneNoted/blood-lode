@@ -57,7 +57,8 @@ test "review flags can surround a single display title" {
     assert opts.json && opts.use_base && opts.title == "Cloud study"
     let plain = review_options([])?
     assert !plain.json && !plain.use_base && plain.title == "Branch review"
-    for args in [["--json","--json"],["--new"],["two","titles"],["--merge-base","--merge-base"],["mail@example.invalid"]] {
+    let cases: Vec<Vec<str>> = [["--json","--json"],["--new"],["two","titles"],["--merge-base","--merge-base"],["mail@example.invalid"]]
+    for args in cases {
         let rejected = try { review_options(args)?; false } catch { Invalid { .. } => true }
         assert rejected
     }

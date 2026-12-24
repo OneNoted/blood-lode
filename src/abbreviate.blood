@@ -2,7 +2,7 @@ namespace lode
 
 fn candidate(found: str, next: str) -> str fails { Invalid } {
     if found != "" && found != next { fail Invalid { why: "ambiguous object prefix, supply more digits" } }
-    next
+    next.clone()
 }
 
 fn lower_row(index: PackIndex, key: str) -> u64 {
@@ -17,13 +17,13 @@ fn lower_row(index: PackIndex, key: str) -> u64 {
 
 fn packed_prefix(index: PackIndex, prefix: str, prior: str) -> str fails { Invalid } {
     let at = lower_row(index,prefix)
-    let found = prior
+    let found = prior.clone()
     for pos in at..index.rows.len() {
         let id = index.rows[pos].id
         if !id.starts_with(prefix) { break }
         found = candidate(found,id)?
     }
-    found
+    found.clone()
 }
 
 fn loose_prefixes(repo: Repository, prefix: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {

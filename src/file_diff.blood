@@ -38,7 +38,7 @@ fn differences(repo: Repository, change: Change) -> TextDiff needs { std.sys.Fs 
 
 fn matches_path(change: Change, path: str) -> bool {
     if path == "" { return true }
-    for name in [change.before.path,change.after.path] {
+    for name in [change.before.path.clone(),change.after.path.clone()] {
         if name == path || name.starts_with("$path/") { return true }
     }
     false

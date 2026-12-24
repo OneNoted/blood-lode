@@ -20,7 +20,8 @@ fn compare_text(a: str, b: str) -> TextDiff {
     result
 }
 
-copy struct Hunk {
+@derive(Copy, std.Json)
+struct Hunk {
     first: u64,
     stop: u64,
     left: u64,

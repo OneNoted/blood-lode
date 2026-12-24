@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct PackageInfo {
     status: str = "absent",
     name: str = "",
@@ -13,20 +14,20 @@ fn package_label(text: str) -> str {
         let c = text.byte(i)
         if !word_byte(c) && c != '.' && c != '-' && c != '+' { return "" }
     }
-    text
+    text.clone()
 }
 
 fn literal_field(tokens: Vec<Lexeme>, at: u64) -> str {
     let text = token_at(tokens,at)
     if text.len() < 3 || text.byte(0) != 34 || text.byte(text.len()-1) != 34 { return "" }
-    package_label(text[1..text.len()-1])
+    package_label(text[1..text.len()-1].clone())
 }
 
 fn package_fields(tokens: Vec<Lexeme>, start: u64, stop: u64) -> Map<str,u64> fails { Invalid } {
     let fields: Map<str,u64> = Map.new()
     let pos = start
     while pos < stop {
-        let field = tokens[pos].text
+        let field = tokens[pos].text.clone()
         if token_at(tokens,pos+1) == ":" {
             if fields.contains(field) { fail Invalid { why: "duplicate package field" } }
             fields.insert(field,pos+2)
@@ -68,7 +69,7 @@ fn manifest(text: str) -> PackageInfo fails { Invalid } {
 
 fn package_info(body: Preview) -> PackageInfo {
     if body.status == "empty" { return PackageInfo {} }
-    if body.status != "text" { return PackageInfo { status: body.status } }
+    if body.status != "text" { return PackageInfo { status: body.status.clone() } }
     if body.redacted != 0 { return PackageInfo { status: "filtered" } }
     manifest(body.text) ?? PackageInfo { status: "incomplete" }
 }

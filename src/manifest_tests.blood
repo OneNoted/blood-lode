@@ -41,7 +41,7 @@ fn package_edition(mut pool: SourcePool, previous: str, current: str, tags: Vec<
     let a = stored(mut pool,"a",previous)?
     let b = stored(mut pool,"b",current)?
     let group = one_path("tip","base",[],"package.blood",b)
-    group.tags = tags
+    group.tags = tags.clone()
     let change = Change { code: "M", before: blob("package.blood","a"), after: blob("package.blood","b") }
     group.changes.files = [diff_view(change,pool.rows,a,b)]
     group
@@ -73,8 +73,8 @@ test "a deletion, a rename and a quiet release remain distinct" {
     group.base = "base"
     group.changes.files = [deleted_view("package.blood",pool,label)]
     assert package_delta(group,pool.rows).change == "removed"
-    let move = Change { code: "R100", before: blob("package.blood","x"), after: blob("archive.blood","x") }
-    group.changes.files = [diff_view(move,pool.rows,label,label)]
+    let shift = Change { code: "R100", before: blob("package.blood","x"), after: blob("archive.blood","x") }
+    group.changes.files = [diff_view(shift,pool.rows,label,label)]
     assert package_delta(group,pool.rows).change == "removed"
 }
 

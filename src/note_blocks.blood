@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct NoteBlock {
     kind: str,
     line: u64,
@@ -22,15 +23,15 @@ fn note_line(text: str, line: u64) -> NoteBlock {
     }
     if text.starts_with("- ") || text.starts_with("* ") || text.starts_with("+ ") || text.starts_with("> ") {
         let kind = if text.byte(0) == '>' { "quote" } else { "bullet" }
-        return NoteBlock { kind: kind, line: line, text: text[2..text.len()] }
+        return NoteBlock { kind: kind, line: line, text: text[2..text.len()].clone() }
     }
     if i == 0 {
         while i < text.len() && text.byte(i) >= '0' && text.byte(i) <= '9' { i += 1 }
         if i > 0 && i+2 <= text.len() && text.byte(i) == '.' && text.byte(i+1) == ' ' {
-            return NoteBlock { kind: "ordered", line: line, text: text }
+            return NoteBlock { kind: "ordered", line: line, text: text.clone() }
         }
     }
-    NoteBlock { kind: "paragraph", line: line, text: text }
+    NoteBlock { kind: "paragraph", line: line, text: text.clone() }
 }
 
 fn note_blocks(text: str) -> Vec<NoteBlock> {
@@ -59,7 +60,7 @@ fn note_blocks(text: str) -> Vec<NoteBlock> {
         }
         let block = note_line(line,i)
         if block.kind == "paragraph" {
-            let paragraph = std.text.to_bytes(line)
+            let paragraph = std.bytes.of_str(line)
             while i < lines.len() {
                 let next = lines[i].trim()
                 if next == "" || fence_mark(next) != "" || note_line(next,i+1).kind != "paragraph" { break }
@@ -77,20 +78,20 @@ fn note_blocks(text: str) -> Vec<NoteBlock> {
 fn version_label(name: str) -> str {
     let lower = std.text.ascii_lower_str(name)
     if lower.len() >= 2 && lower.starts_with("v") && lower.byte(1) >= '0' && lower.byte(1) <= '9' {
-        return lower[1..lower.len()]
+        return lower[1..lower.len()].clone()
     }
     lower
 }
 
 fn note_key(title: str) -> str {
-    let name = title
+    let name = title.clone()
     if std.text.ascii_lower_str(name).starts_with("release ") { name = name[8..name.len()].trim() }
     if name.starts_with("[") {
         let stop = std.text.find_byte_in(name,1,name.len(),93u8)
-        if stop < name.len() { return version_label(name[1..stop]) }
+        if stop < name.len() { return version_label(name[1..stop].clone()) }
     }
     let stop = std.text.find_byte_in(name,0,name.len(),32u8)
-    version_label(name[0..stop])
+    version_label(name[0..stop].clone())
 }
 
 fn changelog_section(blocks: Vec<NoteBlock>, labels: Vec<str>) -> Vec<NoteBlock> {
@@ -103,7 +104,7 @@ fn changelog_section(blocks: Vec<NoteBlock>, labels: Vec<str>) -> Vec<NoteBlock>
             if depth != 0 && block.level <= depth { break }
             if depth == 0 && keys.contains(note_key(block.text)) { depth = block.level }
         }
-        if depth != 0 { result.push(block) }
+        if depth != 0 { result.push(block.clone()) }
     }
     result
 }

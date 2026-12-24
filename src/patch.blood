@@ -1,16 +1,16 @@
 namespace lode
 
 fn patch_parts(change: Change) -> Vec<Change> {
-    if change.code != "T" { return [change] }
+    if change.code != "T" { return [change.clone()] }
     [
-        Change { code: "D", before: change.before, after: absent() },
-        Change { code: "A", before: absent(), after: change.after },
+        Change { code: "D", before: change.before.clone(), after: absent() },
+        Change { code: "A", before: absent(), after: change.after.clone() },
     ]
 }
 
 fn patch_marker(name: str) -> str {
     if name.contains(" ") && !name.starts_with("\"") { return "$name\t" }
-    name
+    name.clone()
 }
 
 fn patch(mut out: Vec<u8>, item: Change, diff: TextDiff, width: u64, context: u64) {
@@ -30,7 +30,7 @@ fn patch(mut out: Vec<u8>, item: Change, diff: TextDiff, width: u64, context: u6
     }
     if a.id == b.id { return }
     let zero = std.text.repeat("0",width)
-    let from = if a.id == "" { zero } else { a.id }
+    let from = if a.id == "" { zero.clone() } else { a.id }
     let to = if b.id == "" { zero } else { b.id }
     let mode = if a.mode == b.mode { " ${a.mode}" } else { "" }
     out.push_str("index $from..$to$mode\n")

@@ -32,7 +32,7 @@ fn inflate(data: [u8], limit: u64) -> Vec<u8> fails { Invalid } {
     let end = data.len()-4
     let raw: Vec<u8> = []
     raw.push_bytes(data[2..end])
-    let output = try { zip.inflate_raw(raw,limit)? } catch {
+    let output = try { std.compress.deflate.inflate(raw, std.compress.deflate.Options { max_out: limit })? } catch {
         _ => fail Invalid { why: "invalid or oversized deflate stream" }
     }
     if adler(output.view_of()) != read_be(data,end) { fail Invalid { why: "zlib checksum mismatch" } }
@@ -59,7 +59,7 @@ fn unpacked(data: [u8]) -> Object fails { Invalid } {
     let header = std.text.from_utf8_slice(data[0..at]) ?? fail Invalid { why: "invalid object header" }
     let words = header.split(" ")
     if words.len() != 2 { fail Invalid { why: "expected object type and size" } }
-    let kind = words[0]
+    let kind = words[0].clone()
     if kind != "blob" && kind != "commit" && kind != "tree" && kind != "tag" { fail Invalid { why: "unknown object type" } }
     let size = decimal(words[1])?
     if size != data.len()-at-1 { fail Invalid { why: "incorrect loose object size" } }

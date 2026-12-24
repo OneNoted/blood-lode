@@ -1,7 +1,7 @@
 namespace lode
 
 fn node(id: str, time: u64, parents: Vec<str>) -> Commit {
-    Commit { id: id, time: time, parents: parents }
+    Commit { id: id.clone(), time: time, parents: parents.clone() }
 }
 
 fn diamond() -> Vec<Commit> {

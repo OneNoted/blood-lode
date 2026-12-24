@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Outline {
     status: str = "",
     items: Vec<Definition> = [],

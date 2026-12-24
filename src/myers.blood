@@ -1,6 +1,7 @@
 namespace lode
 
-copy struct EqualLine { a: u64, b: u64 }
+@derive(Copy)
+struct EqualLine { a: u64, b: u64 }
 
 struct Alignment {
     pairs: Vec<EqualLine> = [],
@@ -13,7 +14,7 @@ fn lines_of(text: str) -> Vec<str> {
     while start < text.len() {
         let end = std.text.find_byte_in(text,start,text.len(),10u8)
         if end < text.len() { end += 1 }
-        result.push(text[start..end])
+        result.push(text[start..end].clone())
         start = end
     }
     result

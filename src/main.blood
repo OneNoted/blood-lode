@@ -7,7 +7,7 @@ fn bounded(path: str, limit: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invali
 }
 
 fn out(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    let bytes = std.text.to_bytes(text)
+    let bytes = std.bytes.of_str(text)
     std.sys.Stdio.write_out(bytes.view_of())?
 }
 
@@ -112,7 +112,7 @@ fn dispatch() needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Invalid, 
         if path == "" || (std.sys.Env.arg(4) ?? "") != "" { fail Invalid { why: "usage: lode tree REPO [REV] [-r|-z|-rz]" } }
         let flag = mode.starts_with("-")
         if flag && (std.sys.Env.arg(3) ?? "") != "" { fail Invalid { why: "put tree flags after the revision" } }
-        let name = if mode == "" || flag { "HEAD" } else { mode }
+        let name = if mode == "" || flag { "HEAD" } else { mode.clone() }
         let flags = if flag { mode } else { std.sys.Env.arg(3) ?? "" }
         let rows = list_tree(open_repo(path)?,name,flags)?
         std.sys.Stdio.write_out(rows.view_of())?

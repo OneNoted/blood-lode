@@ -35,7 +35,7 @@ test "a replacement has independent old and new object modes" {
 test "files containing a zero byte or invalid UTF-8 are binary" {
     let binary: Vec<u8> = [65,0,66]
     let invalid: Vec<u8> = [65,255]
-    let plain = std.text.to_bytes("valid UTF-8 · ☂")
+    let plain = std.bytes.of_str("valid UTF-8 · ☂")
     assert contents(binary.view_of())?.binary && contents(invalid.view_of())?.binary
     assert !contents(plain.view_of())?.binary
 }

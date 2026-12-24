@@ -8,11 +8,11 @@ struct Version {
 }
 
 fn version(item: Commit, change: Change) -> Version {
-    Version { id: item.id, time: item.time, subject: item.subject, change: change }
+    Version { id: item.id.clone(), time: item.time, subject: item.subject.clone(), change: change.clone() }
 }
 
 fn introduction(entry: Entry, shallow: bool) -> Change {
-    Change { code: if shallow { "B" } else { "A" }, before: absent(), after: entry }
+    Change { code: if shallow { "B" } else { "A" }, before: absent(), after: entry.clone() }
 }
 
 fn continue_line(change: Change) -> bool {
@@ -21,16 +21,16 @@ fn continue_line(change: Change) -> bool {
 
 fn moved_to(items: Vec<Change>, path: str) -> Change fails { Invalid } {
     for pair in items {
-        if pair.after.path == path { return pair }
+        if pair.after.path == path { return pair.clone() }
     }
     fail Invalid { why: "no entry in the changed snapshot for ${display_path(path)}" }
 }
 
 fn previous_file(repo: Repository, current: Entry, prior: str, now: str, similar: bool, mut store: TreeStore) -> Change needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
-    if prior == now { return Change { code: "", before: current, after: current } }
+    if prior == now { return Change { code: "", before: current.clone(), after: current.clone() } }
     let older = stored_path(repo,prior,current.path,mut store)?
     if older.id != "" && older.kind != "tree" {
-        return Change { code: change_kind(older,current), before: older, after: current }
+        return Change { code: change_kind(older,current), before: older, after: current.clone() }
     }
     let items = exact_moves(stored_changes(repo,prior,now,mut store)?)
     let pair = moved_to(items,current.path)?
@@ -48,7 +48,7 @@ fn lineage(repo: Repository, name: str, path: str, similar: bool) -> Vec<Version
     let seen: Map<str,bool> = Map.new()
     for i in 0..50000 {
         if seen.get(tip.id) ?? false { fail Invalid { why: "cycle in file history" } }
-        seen.insert(tip.id,true)
+        seen.insert(tip.id.clone(),true)
         if tip.parents.len() == 0 {
             result.push(version(tip,introduction(current,repo.cuts.get(tip.id) ?? false)))
             return result

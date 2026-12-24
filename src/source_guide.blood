@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Review {
     events: Vec<SymbolEvent> = [],
     skipped: u64 = 0,
@@ -17,7 +18,7 @@ struct CodeIndex {
 }
 
 fn no_analysis(status: str) -> Analysis {
-    Analysis { outline: Outline { status: status } }
+    Analysis { outline: Outline { status: status.clone() } }
 }
 
 fn index_source(body: Preview, mut budget: ScanBudget) -> Analysis {
@@ -77,6 +78,6 @@ fn source_guide(groups: Vec<Edition>, bodies: Vec<Preview>) -> SourceGuide {
         let review = review_group(group.changes.files,mut index,bodies)
         result.reviews.push(review)
     }
-    for source in index.sources { result.outlines.push(source.outline) }
+    for source in index.sources { result.outlines.push(source.outline.clone()) }
     result
 }

@@ -18,7 +18,7 @@ fn stage_path(data: [u8], start: u64, mut at: u64, version: u64, previous: str, 
     if version == 4 {
         let remove = trim_prefix_size(data,mut at)?
         if remove > previous.len() { fail Invalid { why: "index prefix before previous path" } }
-        let base = std.text.to_bytes(previous)
+        let base = std.bytes.of_str(previous)
         bytes.push_bytes(base[0..base.len()-remove])
     }
     let stop = std.bytes.find_byte(data,at,data.len(),0u8)

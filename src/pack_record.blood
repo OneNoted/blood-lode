@@ -27,7 +27,7 @@ fn pack_header(data: [u8], offset: u64, bytes: u64) -> PackHeader fails { Invali
         shift += 7
     }
     if size > 16777216 { fail Invalid { why: "packed record exceeds 16 MiB" } }
-    let result = PackHeader { kind: kind, size: size, start: pos }
+    let result = PackHeader { kind: kind.clone(), size: size, start: pos }
     if kind == "ref" {
         if data.len()-pos < bytes { fail Invalid { why: "truncated base object name" } }
         result.base = std.enc.hex_str(data[pos..pos+bytes])

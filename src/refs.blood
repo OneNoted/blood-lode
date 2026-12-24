@@ -17,7 +17,7 @@ fn valid_ref(name: str) -> bool {
 fn ref_value(raw: str, width: u64) -> str fails { Invalid } {
     let text = raw.trim()
     if text.starts_with("ref: ") {
-        let target = text[5..text.len()]
+        let target = text[5..text.len()].clone()
         if !valid_ref(target) { fail Invalid { why: "invalid symbolic reference" } }
         return target
     }
@@ -37,7 +37,7 @@ fn packed_refs(raw: str, width: u64) -> Map<str,str> fails { Invalid } {
         }
         let pair = line.split(" ")
         if pair.len() != 2 || !valid_ref(pair[1]) { fail Invalid { why: "malformed packed-refs entry" } }
-        let name = pair[1]
+        let name = pair[1].clone()
         if (refs.get(name) ?? "") != "" { fail Invalid { why: "duplicate packed reference $name" } }
         refs.insert(name,object_name(pair[0],width)?)
         may_peel = true
@@ -46,7 +46,7 @@ fn packed_refs(raw: str, width: u64) -> Map<str,str> fails { Invalid } {
 }
 
 fn follow(refs: Map<str,str>, name: str) -> str fails { Invalid } {
-    let current = name
+    let current = name.clone()
     for i in 0..32 {
         let target = refs.get(current) ?? fail Invalid { why: "missing reference $current" }
         if !target.starts_with("refs/") { return target }

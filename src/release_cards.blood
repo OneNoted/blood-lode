@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct ReleaseCard {
     package: PackageDelta,
     origin: str = "commits",
@@ -11,22 +12,22 @@ struct ReleaseCard {
 fn document_labels(tags: Vec<str>, info: PackageDelta) -> Vec<str> {
     if tags.len() == 0 { return ["Unreleased"] }
     let ordered: Vec<str> = []
-    if info.tag != "" { ordered.push(info.tag) }
+    if info.tag != "" { ordered.push(info.tag.clone()) }
     for tag in tags {
-        if package_label(tag) != "" && tag != info.tag { ordered.push(tag) }
+        if package_label(tag) != "" && tag != info.tag { ordered.push(tag.clone()) }
     }
     let names: Vec<str> = []
     for label in ordered {
-        names.push(label)
+        names.push(label.clone())
         if label.len() > 1 && label.starts_with("v") && digits(label[1..2]) {
-            names.push(label[1..label.len()])
+            names.push(label[1..label.len()].clone())
         } else if label.len() > 0 && digits(label[0..1]) { names.push("v$label") }
     }
     names
 }
 
 fn attach_notes(mut card: ReleaseCard, blocks: Vec<NoteBlock>, origin: str, file: u64, mut remaining: u64) {
-    card.origin = origin
+    card.origin = origin.clone()
     card.file = file
     let bytes = 0u64
     for block in blocks {
@@ -34,7 +35,7 @@ fn attach_notes(mut card: ReleaseCard, blocks: Vec<NoteBlock>, origin: str, file
         if n > remaining || bytes+n > 65536 || card.blocks.len() >= 2048 { card.limited = true; break }
         remaining -= n
         bytes += n
-        card.blocks.push(block)
+        card.blocks.push(block.clone())
     }
 }
 

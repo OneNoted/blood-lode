@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Arrival {
     entry: str,
     child: str = "",
@@ -9,11 +10,11 @@ struct Arrival {
 
 fn integrations(graph: Graph, group: Release) -> Map<str,Arrival> fails { Invalid } {
     let included: Map<str,u64> = Map.new()
-    for i in group.members { included.insert(graph.items[i].id,i) }
+    for i in group.members { included.insert(graph.items[i].id.clone(),i) }
     let path: Vec<str> = []
     let id = group.id
     while included.contains(id) {
-        path.push(id)
+        path.push(id.clone())
         let i = included.get(id) ?? fail Invalid { why: "missing mainline member" }
         let item = graph.items[i]
         if item.parents.len() == 0 { break }
@@ -23,22 +24,22 @@ fn integrations(graph: Graph, group: Release) -> Map<str,Arrival> fails { Invali
     let pos = path.len()
     while pos > 0 {
         pos -= 1
-        let entry = path[pos]
-        let landing = Arrival { entry: entry, steps: pos }
-        if pos > 0 { landing.child = path[pos-1]; landing.arm = 1 }
-        map.insert(entry,landing)
-        let queue = [entry]
+        let entry = path[pos].clone()
+        let landing = Arrival { entry: entry.clone(), steps: pos }
+        if pos > 0 { landing.child = path[pos-1].clone(); landing.arm = 1 }
+        map.insert(entry.clone(),landing)
+        let queue: Vec<str> = [entry.clone()]
         let next = 0u64
         while next < queue.len() {
-            let from = queue[next]
+            let from = queue[next].clone()
             next += 1
             let i = included.get(from) ?? fail Invalid { why: "missing integrated commit" }
             let earlier = map.get(from) ?? fail Invalid { why: "missing integration step" }
             let parents = graph.items[i].parents
             for k in 0..parents.len() {
-                let parent = parents[k]
+                let parent = parents[k].clone()
                 if !included.contains(parent) || map.contains(parent) { continue }
-                map.insert(parent,Arrival { entry: entry, child: from, arm: k+1, steps: earlier.steps+1 })
+                map.insert(parent.clone(),Arrival { entry: entry.clone(), child: from.clone(), arm: k+1, steps: earlier.steps+1 })
                 queue.push(parent)
             }
         }
@@ -49,7 +50,7 @@ fn integrations(graph: Graph, group: Release) -> Map<str,Arrival> fails { Invali
 
 fn ancestry_path(map: Map<str,Arrival>, target: str) -> str fails { Invalid } {
     let arms: Vec<u64> = []
-    let current = target
+    let current = target.clone()
     while true {
         let step = map.get(current) ?? fail Invalid { why: "not a member of this release" }
         if step.child == "" { break }
@@ -57,7 +58,7 @@ fn ancestry_path(map: Map<str,Arrival>, target: str) -> str fails { Invalid } {
         arms.push(step.arm)
         current = step.child
     }
-    let out = std.text.to_bytes(current)
+    let out = std.bytes.of_str(current)
     let i = arms.len()
     while i != 0 {
         i -= 1

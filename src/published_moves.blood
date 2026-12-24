@@ -43,16 +43,16 @@ fn published_moves(files: Vec<DiffView>, bodies: Vec<Preview>) -> Map<u64,Move> 
 
 fn transition(files: Vec<DiffView>, i: u64, pairs: Map<u64,Move>, bodies: Vec<Preview>) -> DiffView {
     let file = files[i]
-    let pair = pairs.get(i) ?? return file
+    let pair = pairs.get(i) ?? return file.clone()
     let old = files[pair.from]
     file.code = move_label(pair.score)
     file.prior = old.path
     file.prior_mode = old.prior_mode
     file.from = old.from
     let diff = compare_text(bodies[file.from].text,bodies[file.to].text)
-    file.spans = diff.edits
+    file.spans = diff.edits.clone()
     file.added = diff.added
     file.removed = diff.removed
     file.hunks = hunks(diff.edits,diff.before.len(),3)
-    file
+    file.clone()
 }

@@ -2,7 +2,7 @@ namespace lode
 
 fn basename(path: str) -> str {
     let parts = path.split("/")
-    parts[parts.len()-1]
+    parts[parts.len()-1].clone()
 }
 
 fn rename_key(entry: Entry, named: bool) -> str {
@@ -45,8 +45,8 @@ fn exact_moves(items: Vec<Change>) -> Vec<Change> {
     let out: Vec<Change> = []
     for i in 0..items.len() {
         if used[i] { continue }
-        if sources[i] == items.len() { out.push(items[i]); continue }
-        out.push(Change { code: "R100", before: items[sources[i]].before, after: items[i].after })
+        if sources[i] == items.len() { out.push(items[i].clone()); continue }
+        out.push(Change { code: "R100", before: items[sources[i]].before.clone(), after: items[i].after.clone() })
     }
     out
 }

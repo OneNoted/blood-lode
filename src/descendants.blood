@@ -1,6 +1,7 @@
 namespace lode
 
-copy struct Route {
+@derive(Copy)
+struct Route {
     known: bool = false,
     distance: u64 = 0,
     parent: u64 = 0,

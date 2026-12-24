@@ -85,7 +85,7 @@ fn graph_text(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sy
         if !key.starts_with("refs/heads/") { continue }
         let id = follow(refs,key)?
         let tags = labels.get(id) ?? []
-        tags.push(key[11..key.len()])
+        tags.push(key[11..key.len()].clone())
         labels.insert(id,tags)
     }
     graph_rows(window,limit,labels)?
@@ -93,6 +93,6 @@ fn graph_text(repo: Repository, name: str, limit: u64) -> Vec<u8> needs { std.sy
 
 fn release_diagram(items: Vec<Brief>) -> Diagram fails { Invalid } {
     let links: Vec<Link> = []
-    for item in items { links.push(Link { id: item.id, parents: item.parents }) }
+    for item in items { links.push(Link { id: item.id.clone(), parents: item.parents.clone() }) }
     draw_lanes(links)?
 }

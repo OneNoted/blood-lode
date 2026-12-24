@@ -15,7 +15,7 @@ test "packed prefixes use the lower bound and require unique IDs" {
 test "two adjacent names sharing a prefix require more digits" {
     let index = PackIndex { trailer: "" }
     for id in ["abcd0001","abcd0002","abce9999"] {
-        index.rows.push(PackRow { id: id, crc: 0, offset: 0 })
+        index.rows.push(PackRow { id: id.clone(), crc: 0, offset: 0 })
     }
     let ambiguous = try { packed_prefix(index,"abcd","")?; false } catch { Invalid { .. } => true }
     assert ambiguous

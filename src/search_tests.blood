@@ -91,7 +91,7 @@ test "ambiguous traversal and snapshot-only output flags are rejected" {
 
 test "first parent and range windows select the expected history" {
     let graph = topology(diamond())?
-    let window = WalkWindow { graph: graph }
+    let window = WalkWindow { graph: graph.clone() }
     let indices = search_order(window,true)?
     assert indices.len() == 4 && indices[0] == 4 && indices[2] == 1
     window.sides = relation(graph,"west","tip")?.side
@@ -100,7 +100,7 @@ test "first parent and range windows select the expected history" {
 }
 
 test "paths exclude pure moves inside the scope but include moves across its edge" {
-    let input = [
+    let input: Vec<Change> = [
         Change { code: "D", before: blob("src/read",branch_id()), after: absent() },
         Change { code: "A", before: absent(), after: blob("lib/read",branch_id()) },
     ]

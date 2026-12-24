@@ -22,7 +22,7 @@ fn schedule(mut heap: Vec<u64>, items: Vec<Commit>, item: u64) {
 fn take_ready(mut heap: Vec<u64>, items: Vec<Commit>) -> u64 {
     let result = heap[0]
     let tail = heap[heap.len()-1]
-    heap.pop()
+    let _ = try heap.pop()
     if heap.len() == 0 { return result }
     let i = 0u64
     while i*2+1 < heap.len() {

@@ -24,6 +24,6 @@ fn stored_items(repo: Repository, id: str, mut store: TreeStore) -> Vec<Entry> n
     }
     store.entries += children.len()
     store.bytes += size
-    store.nodes.insert(id,children)
+    store.nodes.insert(id.clone(),children.clone())
     children
 }

@@ -26,7 +26,7 @@ fn relation(graph: Graph, left: str, right: str) -> Relation fails { Invalid } {
         if mask == 2 { result.right += 1 }
         if mask == 3 {
             result.shared += 1
-            if !below[i] { result.bases.push(graph.items[i].id) }
+            if !below[i] { result.bases.push(graph.items[i].id.clone()) }
         }
         for parent in graph.items[i].parents {
             let at = graph.index.get(parent) ?? fail Invalid { why: "missing common ancestor" }
@@ -42,7 +42,7 @@ struct Comparison { graph: Graph, split: Relation }
 fn compare_revisions(repo: Repository, left: str, right: str) -> Comparison needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let a = start_commit(repo,left)?
     let b = start_commit(repo,right)?
-    let graph = reachable(repo,[a,b])?
+    let graph = reachable(repo,[a.clone(),b.clone()])?
     Comparison { graph: graph, split: relation(graph,a,b)? }
 }
 

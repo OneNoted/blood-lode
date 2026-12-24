@@ -14,7 +14,7 @@ test "follow distinguishes additions, shallow roots and file type changes" {
     assert introduction(path,false).code == "A"
     assert introduction(path,true).code == "B"
     assert !continue_line(introduction(path,false))
-    let swapped = Change { code: "T", before: file("note",tag_id(),"120000"), after: path }
+    let swapped = Change { code: "T", before: file("note",tag_id(),"120000"), after: path.clone() }
     assert !continue_line(swapped)
     assert continue_line(Change { code: "M", before: path, after: blob("note",tag_id()) })
 }
@@ -57,11 +57,11 @@ test "line ranges reject reversals and out-of-bounds endpoints" {
 test "blame rows retain original source coordinates and final text" {
     let a = blob("old name",branch_id())
     let b = blob("new",tag_id())
-    let edits = [
-        version(node("recent",200,["initial"]),Change { code: "R075", before: a, after: b }),
+    let edits: Vec<Version> = [
+        version(node("recent",200,["initial"]),Change { code: "R075", before: a.clone(), after: b }),
         version(node("initial",100,[]),introduction(a,false)),
     ]
-    let origins = [Origin { revision: 1, line: 12 }, Origin { revision: 0, line: 2 }]
+    let origins: Vec<Origin> = [Origin { revision: 1, line: 12 }, Origin { revision: 0, line: 2 }]
     let body = lines_of("omit\nkeep\tthis\nnew")
     let bytes = blame_rows(edits,body,origins,2)
     assert (std.text.from_utf8_slice(bytes.view_of()) ?? "") == "initial\t13\t2\told name\tkeep\tthis\nrecent\t3\t3\tnew\tnew\n"
@@ -72,7 +72,8 @@ test "blame defaults to all lines and accepts explicit ranges" {
     assert !entire.similar && entire.first == 1 && entire.last == 0
     let range = blame_options(["3","9"])?
     assert range.similar && range.first == 3 && range.last == 9
-    for args in [["1","0"],["3","2"],["0","4"]] {
+    let cases: Vec<Vec<str>> = [["1","0"],["3","2"],["0","4"]]
+    for args in cases {
         let bad = try { blame_options(args)?; false } catch { Invalid { .. } => true }
         assert bad
     }

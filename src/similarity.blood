@@ -6,7 +6,7 @@ struct Profile {
 }
 
 fn profile(text: str) -> Profile {
-    let bytes = std.text.to_bytes(text)
+    let bytes = std.bytes.of_str(text)
     let out = Profile { size: bytes.len() }
     let i = 0u64
     while i < bytes.len() {
@@ -39,7 +39,8 @@ struct Prospect {
     content: Profile,
 }
 
-copy struct Move {
+@derive(Copy)
+struct Move {
     from: u64,
     to: u64,
     score: u64,

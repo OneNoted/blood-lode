@@ -26,7 +26,7 @@ fn build_review(repo: Repository, left: str, right: str, options: ReviewOptions)
     -> Catalog needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let a = start_commit(repo,left)?
     let b = start_commit(repo,right)?
-    let graph = reachable(repo,[a,b])?
+    let graph = reachable(repo,[a.clone(),b.clone()])?
     let labels = commit_tags(repo,graph)?
     let plan = review_plan(graph,a,b,options.use_base,labels)?
     plan.context.sides[0].name = review_label(right,b)

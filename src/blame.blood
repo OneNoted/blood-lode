@@ -38,7 +38,7 @@ fn attribution(repo: Repository, versions: Vec<Version>, lines: Vec<str>, option
     if lines.len() == 0 && options.last == 0 { return [] }
     let last = if options.last == 0 { lines.len() } else { options.last }
     let tracker = track(lines.len(),options.first,last)?
-    let recent = lines
+    let recent = lines.clone()
     for i in 0..versions.len() {
         let change = versions[i].change
         if !continue_line(change) { settle(mut tracker,i); break }

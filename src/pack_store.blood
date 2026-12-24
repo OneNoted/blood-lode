@@ -13,10 +13,10 @@ fn index_name(name: str, width: u64) -> bool {
 fn section(path: str, offset: u64, length: u64) -> Vec<u8> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     let fd = std.sys.Fs.open(path,.Read)?
     defer { let _ = try std.sys.Fs.close(move fd) }
-    let bytes: Vec<u8> = []
+    let bytes = std.bytes.Bytes.new()
     let n = std.sys.Fs.read_at(fd,offset,length,mut bytes)?
     if n != length { fail Invalid { why: "short pack read" } }
-    bytes
+    std.bytes.Bytes.into_vec(move bytes)
 }
 
 fn validate_pack(header: [u8], expected: u64) fails { Invalid } {
@@ -45,7 +45,7 @@ fn find_packs(dir: str, width: u64) -> Vec<Pack> needs { std.sys.Fs } fails { In
     if !directory(path)? { return packs }
     let stems: Vec<str> = []
     for entry in std.sys.Fs.list(path)? {
-        if index_name(entry.name,width) { stems.push(entry.name[0..width+5]) }
+        if index_name(entry.name,width) { stems.push(entry.name[0..width+5].clone()) }
     }
     stems.sort()
     for stem in stems { packs.push(read_pack("$path/$stem",width/2)?) }

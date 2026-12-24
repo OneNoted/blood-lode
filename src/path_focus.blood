@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct PathFocus {
     status: str = "",
     members: Vec<u64> = [],
@@ -18,7 +19,7 @@ fn path_focus(group: Edition) -> PathFocus {
 }
 
 fn active_members(group: Edition) -> Vec<u64> {
-    if group.focus.status != "" { return group.focus.members }
+    if group.focus.status != "" { return group.focus.members.clone() }
     let all: Vec<u64> = []
     for i in 0..group.commits.len() { all.push(i) }
     all

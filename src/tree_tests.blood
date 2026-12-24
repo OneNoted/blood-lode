@@ -43,8 +43,8 @@ test "malformed tree records cannot become paths" {
 
 test "tree lookups are exact and preserve spaces" {
     let a = Entry { mode: "100644", kind: "blob", id: branch_id(), path: "a b" }
-    assert child([a],"a b")?.id == branch_id()
-    let miss = try { child([a],"a")?; false } catch { Invalid { .. } => true }
+    assert child([a.clone()],"a b")?.id == branch_id()
+    let miss = try { child([a.clone()],"a")?; false } catch { Invalid { .. } => true }
     assert miss
     let row = tree_rows([a],true)
     assert row[row.len()-1] == 0

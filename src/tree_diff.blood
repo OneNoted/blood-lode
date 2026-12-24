@@ -16,7 +16,7 @@ fn local_path(item: Entry, prefix: str) -> Entry {
     if item.kind == "tree" || item.id == "" { return absent() }
     let entry = item
     entry.path = "$prefix${item.path}"
-    entry
+    entry.clone()
 }
 
 fn plan_trees(left: Vec<Entry>, right: Vec<Entry>, prefix: str) -> TreePlan {
@@ -25,8 +25,8 @@ fn plan_trees(left: Vec<Entry>, right: Vec<Entry>, prefix: str) -> TreePlan {
         let a = pair.before
         let b = pair.after
         if a.kind == "tree" || b.kind == "tree" {
-            let from = if a.kind == "tree" { a.id } else { "" }
-            let to = if b.kind == "tree" { b.id } else { "" }
+            let from = if a.kind == "tree" { a.id.clone() } else { "" }
+            let to = if b.kind == "tree" { b.id.clone() } else { "" }
             let path = changed_path(pair)
             work.children.push(TreePair { left: from, right: to, prefix: "$prefix$path/" })
         }
@@ -36,24 +36,24 @@ fn plan_trees(left: Vec<Entry>, right: Vec<Entry>, prefix: str) -> TreePlan {
             work.files.push(Change { code: change_kind(old,new), before: old, after: new })
         }
     }
-    work
+    work.clone()
 }
 
 fn stored_changes(repo: Repository, left: str, right: str, mut store: TreeStore) -> Vec<Change> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if left == right { return [] }
-    let queue = [TreePair { left: left, right: right, prefix: "" }]
+    let queue: Vec<TreePair> = [TreePair { left: left.clone(), right: right.clone(), prefix: "" }]
     let paths: Map<str,Change> = Map.new()
     let i = 0u64
     while i < queue.len() {
-        let pair = queue[i]
+        let pair = queue[i].clone()
         i += 1
         if pair.depth > 64 || pair.prefix.len() > 4096 { fail Invalid { why: "tree nesting limit" } }
         let a = if pair.left == "" { [] } else { stored_items(repo,pair.left,mut store)? }
         let b = if pair.right == "" { [] } else { stored_items(repo,pair.right,mut store)? }
         let plan = plan_trees(a,b,pair.prefix)
-        for file in plan.files { paths.insert(changed_path(file),file) }
+        for file in plan.files { paths.insert(changed_path(file),file.clone()) }
         for item in plan.children {
-            let next = item
+            let next = item.clone()
             next.depth = pair.depth+1
             queue.push(next)
         }

@@ -91,7 +91,7 @@ fn markdown_release(mut bytes: Vec<u8>, group: Edition, card: ReleaseCard) {
 }
 
 fn markdown_history(report: Catalog) -> str {
-    let bytes = std.text.to_bytes("# ${prose(report.title)}\n\n")
+    let bytes = std.bytes.of_str("# ${prose(report.title)}\n\n")
     if report.scope != "" { bytes.push_str("Files under ${prose(report.scope)}\n\n") }
     for i in 0..report.releases.len() {
         markdown_release(mut bytes,report.releases[i],report.notes[i])

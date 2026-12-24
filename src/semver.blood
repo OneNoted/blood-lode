@@ -31,7 +31,7 @@ fn valid_components(parts: Vec<str>, numeric: bool, leading: bool) -> bool {
 }
 
 fn semantic(raw: str) -> VersionName fails { Invalid } {
-    let value = if raw.starts_with("v") { raw[1..raw.len()] } else { raw }
+    let value = if raw.starts_with("v") { raw[1..raw.len()].clone() } else { raw.clone() }
     let build = ""
     if value.contains("+") {
         let suffix = value.split_once("+") ?? fail Invalid { why: "invalid build identifier" }
@@ -79,7 +79,7 @@ fn movement(old: str, new: str) -> str {
     if b.pre.len() > 0 { return "prerelease" }
     let names = ["major","minor","patch"]
     for i in 0..3 {
-        if a.core[i] != b.core[i] { return names[i] }
+        if a.core[i] != b.core[i] { return names[i].clone() }
     }
     "stable"
 }

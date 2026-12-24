@@ -8,8 +8,8 @@ struct Pending {
 fn enqueue(mut queue: Pending, id: str) fails { Invalid } {
     if queue.seen.get(id) ?? false { return }
     if queue.ids.len() >= 50000 { fail Invalid { why: "history exceeds 50000 reachable commits" } }
-    queue.ids.push(id)
-    queue.seen.insert(id,true)
+    queue.ids.push(id.clone())
+    queue.seen.insert(id.clone(),true)
 }
 
 fn reachable(repo: Repository, roots: Vec<str>) -> Graph needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -84,7 +84,7 @@ fn walk_window(repo: Repository, name: str) -> WalkWindow needs { std.sys.Fs } f
         let pair = compare_revisions(repo,span.left,span.right)?
         return WalkWindow { graph: pair.graph, sides: pair.split.side, both: span.both }
     }
-    let roots = if name == "--all" { tips(repo)? } else { [start_commit(repo,name)?] }
+    let roots: Vec<str> = if name == "--all" { tips(repo)? } else { [start_commit(repo,name)?] }
     WalkWindow { graph: reachable(repo,roots)? }
 }
 

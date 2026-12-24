@@ -1,7 +1,7 @@
 namespace lode
 
 fn stage_header(version: u64, count: u64) -> Vec<u8> {
-    let v = std.text.to_bytes("DIRC")
+    let v = std.bytes.of_str("DIRC")
     be32(mut v,version)
     be32(mut v,count)
     v
@@ -121,7 +121,7 @@ test "an ambiguous conflict requires a specific stage" {
 
 test "staged conflicts collapse into one unresolved row even for added paths" {
     let index = staging_fixture()?
-    let old = [blob("a\tb",branch_id()),blob("b",tag_id())]
+    let old: Vec<Entry> = [blob("a\tb",branch_id()),blob("b",tag_id())]
     let changes = staged_deltas(old,index)
     assert changes.len() == 2 && changes[0].code == "D" && changes[1].code == "U"
     let bytes = change_rows(changes,40,true,false)
@@ -133,7 +133,7 @@ test "staged conflicts collapse into one unresolved row even for added paths" {
 
 test "intent entries remain absent and exact renames apply to staged data" {
     let index = staging_fixture()?
-    let first = index.entries[0]
+    let first = index.entries[0].clone()
     let ready = IndexFile { version: 3, entries: [first] }
     let changes = exact_moves(staged_deltas([blob("old",branch_id())],ready))
     assert changes.len() == 1 && changes[0].code == "R100"
@@ -145,7 +145,8 @@ test "staged modes reject conflicting output formats" {
     let options = staging_options(["v1","--raw","-z"])?
     assert options.revision == "v1" && options.changes.raw && options.changes.nul
     assert staging_options(["-","--patch"])?.revision == "-"
-    for args in [["--stats","-z"],["--raw","--patch"],["--patch","--stats"],["a","b"],["--other"]] {
+    let cases: Vec<Vec<str>> = [["--stats","-z"],["--raw","--patch"],["--patch","--stats"],["a","b"],["--other"]]
+    for args in cases {
         let rejected = try { staging_options(args)?; false } catch { Invalid { .. } => true }
         assert rejected
     }

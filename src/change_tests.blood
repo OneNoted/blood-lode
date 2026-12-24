@@ -1,7 +1,7 @@
 namespace lode
 
 fn file(name: str, key: str, mode: str) -> Entry {
-    Entry { path: name, id: key, mode: mode, kind: entry_kind(mode) ?? "" }
+    Entry { path: name.clone(), id: key.clone(), mode: mode.clone(), kind: entry_kind(mode) ?? "" }
 }
 
 fn blob(name: str, key: str) -> Entry {
@@ -11,8 +11,8 @@ fn blob(name: str, key: str) -> Entry {
 test "path comparison distinguishes modes, kinds and unchanged records" {
     let a = branch_id()
     let b = tag_id()
-    let old = [blob("keep",a),blob("tools/x",a),file("link",a,"120000"),blob("read",a),file("sub",a,"160000")]
-    let new = [blob("keep",a),file("tools/x",a,"100755"),blob("link",a),file("sub",b,"160000"),blob("add",b)]
+    let old: Vec<Entry> = [blob("keep",a),blob("tools/x",a),file("link",a,"120000"),blob("read",a),file("sub",a,"160000")]
+    let new: Vec<Entry> = [blob("keep",a),file("tools/x",a,"100755"),blob("link",a),file("sub",b,"160000"),blob("add",b)]
     let changes = by_path(old,new)
     assert changes.len() == 5
     let report = change_rows(changes,40,false,false)
@@ -39,8 +39,8 @@ test "same path and same bytes with different file type still count as changes" 
 test "directory to file replacements expand both sides independently" {
     let a = branch_id()
     let b = tag_id()
-    let left = [file("one",a,"040000"),blob("two",b),file("same",b,"040000")]
-    let right = [blob("one",b),file("two",a,"040000"),file("same",b,"040000")]
+    let left: Vec<Entry> = [file("one",a,"040000"),blob("two",b),file("same",b,"040000")]
+    let right: Vec<Entry> = [blob("one",b),file("two",a,"040000"),file("same",b,"040000")]
     let work = plan_trees(left,right,"src/")
     assert work.files.len() == 2 && work.children.len() == 2
     assert work.files[0].code == "A" && work.files[0].after.path == "src/one"
@@ -50,8 +50,8 @@ test "directory to file replacements expand both sides independently" {
 }
 
 test "changed subtrees remain paired to prune unchanged descendants" {
-    let left = [file("docs",branch_id(),"040000")]
-    let right = [file("docs",tag_id(),"040000")]
+    let left: Vec<Entry> = [file("docs",branch_id(),"040000")]
+    let right: Vec<Entry> = [file("docs",tag_id(),"040000")]
     let work = plan_trees(left,right,"")
     assert work.files.len() == 0 && work.children.len() == 1
     assert work.children[0].left == branch_id() && work.children[0].right == tag_id()
@@ -66,8 +66,8 @@ test "comparison output switches may be combined in either order" {
 
 test "identical IDs pair once and favor the same basename" {
     let id = branch_id()
-    let old = [blob("a/dry",id),blob("a/rain",id)]
-    let new = [blob("b/rain",id),blob("c/mist",id),blob("extra",id)]
+    let old: Vec<Entry> = [blob("a/dry",id),blob("a/rain",id)]
+    let new: Vec<Entry> = [blob("b/rain",id),blob("c/mist",id),blob("extra",id)]
     let items = exact_moves(by_path(old,new))
     assert items.len() == 3 && items[0].before.path == "a/rain" && items[1].before.path == "a/dry"
     let bytes = change_rows(items,40,false,false)
@@ -76,7 +76,7 @@ test "identical IDs pair once and favor the same basename" {
 
 test "renames permit executable mode changes but never pair a link and a file" {
     let id = branch_id()
-    let old = [blob("source",id)]
+    let old: Vec<Entry> = [blob("source",id)]
     let moved = exact_moves(by_path(old,[file("run",id,"100755")]))
     assert moved.len() == 1 && moved[0].code == "R100" && moved[0].after.mode == "100755"
     let link = exact_moves(by_path(old,[file("link",id,"120000")]))

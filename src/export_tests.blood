@@ -24,7 +24,7 @@ test "embedded JSON cannot close its own script tag" {
 
 test "the source pool charges duplicate blobs only once" {
     let store = new_pool()
-    let bytes = std.text.to_bytes("fn main()\nuser@example.invalid\n")
+    let bytes = std.bytes.of_str("fn main()\nuser@example.invalid\n")
     let body = preview(branch_id(),bytes.view_of(),100)?
     assert body.redacted == 1 && body.lines == 2 && body.status == "text"
     assert body.text == "fn main()\n[redacted]\n"
@@ -35,10 +35,10 @@ test "the source pool charges duplicate blobs only once" {
 
 test "source preview omission has a precise reason" {
     let binary: Vec<u8> = [0,1,2]
-    let text = std.text.to_bytes("steady\n")
+    let text = std.bytes.of_str("steady\n")
     assert preview(tag_id(),binary.view_of(),400)?.status == "binary"
     assert preview(branch_id(),text.view_of(),1)?.status == "capacity"
-    let large = std.text.to_bytes(std.text.repeat("A",524289))
+    let large = std.bytes.of_str(std.text.repeat("A",524289))
     let omitted = preview(branch_id(),large.view_of(),1000000)?
     assert omitted.status == "large" && omitted.bytes == large.len() && omitted.text == ""
 }
@@ -52,7 +52,7 @@ test "source display paths quote control characters and hide contact names" {
 }
 
 fn stored(mut pool: SourcePool, id: str, text: str) -> u64 fails { Invalid } {
-    let v = std.text.to_bytes(text)
+    let v = std.bytes.of_str(text)
     remember_body(mut pool,preview(id,v.view_of(),10000)?)
 }
 
@@ -168,14 +168,16 @@ test "scoped exports require one printable repository path" {
 }
 
 test "scoped export retains only selected body IDs and relative paths" {
-    let pool = new_pool()
-    pool.trees = scoped_store()
-    stored(mut pool,branch_id(),"wind\n")?
-    stored(mut pool,tag_id(),"thunder\n")?
-    let limits = ExportLimits { path: "src/rain" }
-    let report = compare_for_export(cached_fixture(),"old","next",mut pool,mut limits)?
-    assert report.files.len() == 1 && report.files[0].path == "src/rain"
-    assert limits.changes == 1 && report.added == 1 && report.removed == 1
+    provide { std.sys.MemFs } {
+        let pool = new_pool()
+        pool.trees = scoped_store()
+        stored(mut pool,branch_id(),"wind\n")?
+        stored(mut pool,tag_id(),"thunder\n")?
+        let limits = ExportLimits { path: "src/rain" }
+        let report = compare_for_export(cached_fixture(),"old","next",mut pool,mut limits)?
+        assert report.files.len() == 1 && report.files[0].path == "src/rain"
+        assert limits.changes == 1 && report.added == 1 && report.removed == 1
+    }
 }
 
 test "a scoped markdown report identifies the source selection" {

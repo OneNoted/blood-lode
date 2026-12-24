@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Definition {
     name: str,
     kind: str,
@@ -17,7 +18,7 @@ struct Bounds {
 }
 
 fn token_at(tokens: Vec<Lexeme>, at: u64) -> str {
-    if at < tokens.len() { tokens[at].text } else { "" }
+    if at < tokens.len() { tokens[at].text.clone() } else { "" }
 }
 
 fn closer(value: str) -> str {
@@ -142,6 +143,6 @@ fn definitions(tokens: Vec<Lexeme>) -> Vec<Bounds> fails { Invalid } {
 
 fn outline(text: str) -> Vec<Definition> fails { Invalid } {
     let items: Vec<Definition> = []
-    for d in definitions(blood_tokens(text)?)? { items.push(d.item) }
+    for d in definitions(blood_tokens(text)?)? { items.push(d.item.clone()) }
     items
 }

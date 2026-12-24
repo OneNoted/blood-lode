@@ -4,7 +4,7 @@ fn unique_positions(lines: [str]) -> Map<str,u64> {
     let found: Map<str,u64> = Map.new()
     for i in 0..lines.len() {
         let first = (found.get(lines[i]) ?? lines.len()+1) == lines.len()+1
-        found.insert(lines[i],if first { i } else { lines.len() })
+        found.insert(lines[i].clone(),if first { i } else { lines.len() })
     }
     found
 }

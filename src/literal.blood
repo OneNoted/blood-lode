@@ -51,12 +51,12 @@ fn line_hits(text: str, query: Literal) -> Vec<LineHit> fails { Invalid } {
     while index < text.len() {
         let stop = std.text.find_byte_in(text,index,text.len(),10u8)
         number += 1
-        let line = text[index..stop]
-        if stop < text.len() && line.ends_with("\r") { line = line[0..line.len()-1] }
+        let trimmed = stop > index && stop < text.len() && text.byte(stop-1) == 13
+        let line = text[index..if trimmed { stop-1 } else { stop }].clone()
         let count = occurrences(line,query)
         if count > 0 {
             if hits.len() == 100000 { fail Invalid { why: "over 100000 matching lines in one file" } }
-            hits.push(LineHit { number: number, text: line, count: count })
+            hits.push(LineHit { number: number, text: line.clone(), count: count })
         }
         index = stop+1
     }

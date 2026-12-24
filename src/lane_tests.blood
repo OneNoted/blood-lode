@@ -4,7 +4,7 @@ fn diamond_routes() -> Vec<Link> fails { Invalid } {
     let graph = topology(diamond())?
     let result: Vec<Link> = []
     for i in graph.order {
-        result.push(Link { id: graph.items[i].id, parents: graph.items[i].parents })
+        result.push(Link { id: graph.items[i].id.clone(), parents: graph.items[i].parents.clone() })
     }
     result
 }
@@ -25,7 +25,7 @@ test "diamond branches fork, pass through and meet on the common ancestor" {
 }
 
 test "cuts release their lane before unrelated tips" {
-    let routes = [Link { id: "a", parents: ["outside"] },Link { id: "b", parents: [] }]
+    let routes: Vec<Link> = [Link { id: "a", parents: ["outside"] },Link { id: "b", parents: [] }]
     let shape = draw_lanes(routes)?
     assert shape.width == 1 && shape.rows[0].edges[0].target == 0 && !shape.rows[1].incoming
     assert shape.cuts == 1
@@ -41,7 +41,8 @@ test "wide merges fall back to a plain list" {
 test "a lane map rejects backwards edges and duplicate rows" {
     let a = Link { id: "a", parents: [] }
     let b = Link { id: "b", parents: ["a"] }
-    for list in [[a,b],[a,a]] {
+    let lists: Vec<Vec<Link>> = [[a.clone(),b],[a.clone(),a]]
+    for list in lists {
         let rejected = try { draw_lanes(list)?; false } catch { Invalid { .. } => true }
         assert rejected
     }

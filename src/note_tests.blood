@@ -30,7 +30,7 @@ test "unknown markup and unfinished code remain visible as text" {
 }
 
 fn documentation_file(path: str, id: u64) -> FileView {
-    FileView { path: path, source: id, mode: "100644", lang: "Markdown" }
+    FileView { path: path.clone(), source: id, mode: "100644", lang: "Markdown" }
 }
 
 test "release-specific pages take precedence over a shared changelog" {
@@ -40,7 +40,7 @@ test "release-specific pages take precedence over a shared changelog" {
     let group = publication("v1",[])
     group.tags = ["alias","v1.0.0"]
     group.files = [documentation_file("CHANGELOG.md",a),documentation_file("docs/releases/v1.0.0.md",b)]
-    let card = release_cards([group],store.rows)[0]
+    let card = release_cards([group.clone()],store.rows)[0]
     assert card.origin == "document" && card.file == 1
     assert card.blocks[1].text == "[redacted]" && card.blocks[1].line == 2
     group.files[1].mode = "120000"

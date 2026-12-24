@@ -51,7 +51,7 @@ test "forward attribution matches backward line tracking after two overlapping p
 
 test "edit programs cannot claim lines beyond their input" {
     let a = uniform(1,1)
-    let beyond = [Splice { a: 1, b: 1, drop: 2, add: 0 }]
+    let beyond: Vec<Splice> = [Splice { a: 1, b: 1, drop: 2, add: 0 }]
     let bad = try { advance_lines(a,1,beyond,2)?; false } catch { Invalid { .. } => true }
     assert bad
     let broken = try { advance_lines(a,2,[],2)?; false } catch { Invalid { .. } => true }

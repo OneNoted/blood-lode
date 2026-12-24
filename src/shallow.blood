@@ -18,5 +18,5 @@ fn read_shallow(dir: str, width: u64) -> Map<str,bool> needs { std.sys.Fs } fail
 fn boundary(item: Commit, cuts: Map<str,bool>) -> Commit {
     let view = item
     if cuts.get(item.id) ?? false { view.parents = [] }
-    view
+    view.clone()
 }

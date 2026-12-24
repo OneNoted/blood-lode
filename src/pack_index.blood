@@ -50,12 +50,12 @@ fn parse_index(data: [u8], bytes: u64, pack_size: u64) -> PackIndex fails { Inva
             let at = 1032+row*bytes
             let id = std.enc.hex_str(data[at..at+bytes])
             if data[at].to_u64() != bucket || id <= previous { fail Invalid { why: "unordered pack names" } }
-            previous = id
+            previous = id.clone()
             let value = read_be(data,offsets+4*row)
             if value >= 2147483648 { wide += 1 }
             let offset = large_offset(data,large,slots,value)?
             if offset < 12 || offset >= pack_size-bytes { fail Invalid { why: "pack offset out of range" } }
-            index.by_id.insert(id,row)
+            index.by_id.insert(id.clone(),row)
             index.by_offset.insert(offset,row)
             index.rows.push(PackRow { id: id, crc: read_be(data,crc+4*row), offset: offset })
             order.push(offset)

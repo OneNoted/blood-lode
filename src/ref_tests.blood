@@ -10,7 +10,7 @@ test "packed refs support peeled tags and loose overrides" {
     refs.insert("HEAD","refs/heads/main")
     assert follow(refs,"HEAD")? == a
     assert follow(refs,"refs/tags/v1")? == b
-    refs.insert("refs/heads/main",b)
+    refs.insert("refs/heads/main",b.clone())
     assert lookup(refs,"main")? == b
     assert lookup(refs,"v1")? == b
     assert listing(refs)? == "$b HEAD\n$b refs/heads/main\n$b refs/tags/v1\n"

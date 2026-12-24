@@ -15,10 +15,10 @@ fn selector(value: str) -> Selection fails { Invalid } {
     while pos < value.len() && value.byte(pos) != '^' && value.byte(pos) != '~' { pos += 1 }
     if pos == 0 { fail Invalid { why: "missing revision name" } }
     let base = value[0..pos]
-    let result = Selection { name: if base == "@" { "HEAD" } else { base } }
+    let result = Selection { name: if base == "@" { "HEAD" } else { base.clone() } }
     let total = 0u64
     while pos < value.len() {
-        let code = value[pos..pos+1]
+        let code = value[pos..pos+1].clone()
         pos += 1
         if result.steps.len() >= 128 { fail Invalid { why: "too many revision steps" } }
         if code != "^" && code != "~" { fail Invalid { why: "invalid revision operator" } }
@@ -31,7 +31,7 @@ fn selector(value: str) -> Selection fails { Invalid } {
             if kind != "" && kind != "tree" && kind != "commit" && kind != "blob" && kind != "tag" && kind != "object" {
                 fail Invalid { why: "expected a Git object type" }
             }
-            result.steps.push(RevisionStep { op: if kind == "" { "peel" } else { kind } })
+            result.steps.push(RevisionStep { op: if kind == "" { "peel" } else { kind.clone() } })
             pos += 1
             continue
         }
@@ -46,24 +46,24 @@ fn selector(value: str) -> Selection fails { Invalid } {
 }
 
 fn nth_parent(item: Commit, n: u64) -> str fails { Invalid } {
-    if n == 0 { return item.id }
+    if n == 0 { return item.id.clone() }
     if n > item.parents.len() { fail Invalid { why: "no parent $n of ${item.id}" } }
-    item.parents[n-1]
+    item.parents[n-1].clone()
 }
 
 fn select_step(repo: Repository, current: str, step: RevisionStep) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
     if step.op == "^" { return nth_parent(commit_at(repo,current)?,step.count)? }
     if step.op == "~" {
-        let id = current
+        let id = current.clone()
         if step.count == 0 { return commit_at(repo,current)?.id }
         for i in 0..step.count { id = nth_parent(commit_at(repo,id)?,1)? }
-        return id
+        return id.clone()
     }
     if step.op == "tree" { return root_tree(repo,current)? }
     if step.op == "object" || step.op == "tag" {
         let obj = fetch(repo,current)?
         if step.op == "tag" && obj.kind != "tag" { fail Invalid { why: "expected an annotated tag" } }
-        return current
+        return current.clone()
     }
     let actual = peel(repo,current)?
     if step.op != "peel" && actual.object.kind != step.op { fail Invalid { why: "expected ${step.op}, got ${actual.object.kind}" } }

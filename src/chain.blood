@@ -9,14 +9,14 @@ struct Chain {
 fn visit(mut chain: Chain, id: str) fails { Invalid } {
     if chain.seen.get(id) ?? false { fail Invalid { why: "delta cycle at $id" } }
     if chain.plans.len() > 128 { fail Invalid { why: "delta depth exceeds 128" } }
-    chain.seen.insert(id,true)
+    chain.seen.insert(id.clone(),true)
 }
 
 fn delta_base(head: PackHeader, index: PackIndex) -> str fails { Invalid } {
-    if head.kind == "ref" { return head.base }
+    if head.kind == "ref" { return head.base.clone() }
     if head.kind != "ofs" { return "" }
     let number = index.by_offset.get(head.offset) ?? fail Invalid { why: "delta references an unindexed offset" }
-    index.rows[number].id
+    index.rows[number].id.clone()
 }
 
 fn fetch_with(repo: Repository, value: str, mut store: ObjectStore) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -41,6 +41,7 @@ fn fetch_with(repo: Repository, value: str, mut store: ObjectStore) -> Object ne
         chain.plans.push(record.body)
         current = record.head.base
     }
+    fail Invalid { why: "unreachable delta chain" }
 }
 
 fn fetch(repo: Repository, value: str) -> Object needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {

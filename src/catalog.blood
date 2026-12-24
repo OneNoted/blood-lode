@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Brief {
     id: str,
     parents: Vec<str>,
@@ -10,6 +11,7 @@ struct Brief {
     arrival: Arrival = Arrival { entry: "" },
 }
 
+@derive(std.Json)
 struct Edition {
     id: str,
     base: str,
@@ -24,6 +26,7 @@ struct Edition {
     languages: Vec<Language> = [],
 }
 
+@derive(std.Json)
 struct Catalog {
     schema: u64 = 1,
     title: str,
@@ -52,8 +55,8 @@ fn public_tags(names: Vec<str>) -> Vec<str> {
 
 fn brief(item: Commit, tags: Vec<str>, changes: ComparisonView) -> Brief {
     Brief {
-        id: item.id, parents: item.parents, subject: share_label(item.subject),
-        time: item.time, tags: public_tags(tags), changes: changes,
+        id: item.id.clone(), parents: item.parents.clone(), subject: share_label(item.subject),
+        time: item.time, tags: public_tags(tags), changes: changes.clone(),
     }
 }
 
@@ -62,7 +65,7 @@ fn project_title(value: str) -> str fails { Invalid } {
     if value.len() > 80 || value.contains("/") || value.contains("\\") || value.contains("@") || share_label(value) != value {
         fail Invalid { why: "choose a short project title without paths or addresses" }
     }
-    value
+    value.clone()
 }
 
 fn catalog_limit(groups: Vec<Release>, count: u64) -> u64 fails { Invalid } {

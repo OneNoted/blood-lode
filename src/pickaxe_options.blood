@@ -22,8 +22,8 @@ fn pickaxe_options(term: str, args: Vec<str>) -> Pickaxe fails { Invalid } {
         else if arg == "--lines" && !lines { lines = true }
         else if arg == "--all" && !all { all = true }
         else {
-            tokens.push(arg)
-            if arg == "--path" && i < args.len() { tokens.push(args[i]); i += 1 }
+            tokens.push(arg.clone())
+            if arg == "--path" && i < args.len() { tokens.push(args[i].clone()); i += 1 }
         }
     }
     let options = search_options(term,tokens)?
@@ -65,7 +65,7 @@ fn search_changes(changes: Vec<Change>, path: str) -> Vec<Change> {
     }
     let result: Vec<Change> = []
     for pair in exact_moves(scope) {
-        if pair.before.id != pair.after.id { result.push(pair) }
+        if pair.before.id != pair.after.id { result.push(pair.clone()) }
     }
     result
 }

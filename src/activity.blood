@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Activity {
     release: u64,
     first: u64,
@@ -34,6 +35,7 @@ fn activity(releases: Vec<Edition>, target: u64) -> Vec<Activity> {
     points
 }
 
+@derive(std.Json)
 struct Language {
     name: str,
     files: u64 = 0,
@@ -44,12 +46,12 @@ struct Language {
 fn languages(entries: Vec<FileView>, bodies: Vec<Preview>) -> Vec<Language> {
     let totals: Map<str,Language> = Map.new()
     for entry in entries {
-        let stat = totals.get(entry.lang) ?? Language { name: entry.lang }
+        let stat = totals.get(entry.lang) ?? Language { name: entry.lang.clone() }
         stat.files += 1
         let body = bodies[entry.source]
         stat.lines += body.lines
         if body.status != "text" { stat.unavailable += 1 }
-        totals.insert(entry.lang,stat)
+        totals.insert(entry.lang.clone(),stat)
     }
     let names = totals.keys()
     names.sort()

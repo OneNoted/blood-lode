@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct Footprint {
     release: u64 = 0,
     commit: u64 = 0,
@@ -10,6 +11,7 @@ struct Footprint {
     stripes: Vec<Stripe> = [],
 }
 
+@derive(std.Json)
 struct FileHistory {
     nodes: Vec<Footprint> = [],
     versions: Vec<Vec<u64>> = [],
@@ -59,7 +61,7 @@ fn apply_commit(mut state: WorkingHistory, release: u64, commit: u64, files: Vec
         let previous = state.live.get(file.prior) ?? 0u64
         if file.code == "T" || state.data.nodes[previous].source != file.from { previous = 0 }
         let index = state.data.nodes.len()
-        let node = Footprint { release: release, commit: commit, change: i, previous: previous, source: file.to, code: file.code }
+        let node = Footprint { release: release, commit: commit, change: i, previous: previous, source: file.to, code: file.code.clone() }
         if state.stripes < 200000 {
             node.stripes = trace_lines(file,bodies,state.data.nodes[previous],index,shallow)?
             state.stripes += node.stripes.len()
@@ -68,9 +70,9 @@ fn apply_commit(mut state: WorkingHistory, release: u64, commit: u64, files: Vec
         active.push(index)
     }
     for file in files {
-        if file.prior != "" && file.traceable { state.live.insert(file.prior,0) }
+        if file.prior != "" && file.traceable { state.live.insert(file.prior.clone(),0) }
     }
-    for i in active { state.live.insert(files[state.data.nodes[i].change].path,i) }
+    for i in active { state.live.insert(files[state.data.nodes[i].change].path.clone(),i) }
 }
 
 fn file_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,bool>) -> FileHistory fails { Invalid } {
@@ -87,7 +89,7 @@ fn project_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,b
         let group = releases[n]
         if context.mode != "" {
             state.live = Map.new()
-            group.base = context.sides[n].stop
+            group.base = context.sides[n].stop.clone()
         }
         let chain = first_parent_steps(group)?
         let left = chain.len()
@@ -104,5 +106,6 @@ fn project_history(releases: Vec<Edition>, bodies: Vec<Preview>, cuts: Map<str,b
         }
         state.data.versions[n] = heads
     }
-    state.data
+    let result = state.data
+    result
 }

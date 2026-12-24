@@ -17,18 +17,18 @@ test "unsigned undated and filtered annotations still identify tags" {
 test "tag list represents non-commits and can restrict to annotations" {
     let a = TagTarget { name: "blob", id: "a", kind: "blob" }
     let b = TagTarget { name: "release/1", id: "b", kind: "commit", note: TagNote { annotated: true, time: 12, subject: "North" } }
-    let rows = tag_rows([a,b],false)
+    let rows = tag_rows([a.clone(),b.clone()],false)
     assert rows == "blob\ta\tblob\tlightweight\t-\t\nrelease/1\tb\tcommit\tannotated\t12\tNorth\n"
     assert tag_rows([a,b],true) == "release/1\tb\tcommit\tannotated\t12\tNorth\n"
 }
 
 fn signed_tag(name: str, id: str, time: u64) -> TagTarget {
-    TagTarget { name: name, id: id, kind: "commit", note: TagNote { annotated: true, time: time } }
+    TagTarget { name: name.clone(), id: id.clone(), kind: "commit", note: TagNote { annotated: true, time: time } }
 }
 
 test "all-parent distance counts commits omitted by a linear walk" {
     let graph = topology(diamond())?
-    let tags = [signed_tag("start","root",55),signed_tag("west","west",1)]
+    let tags: Vec<TagTarget> = [signed_tag("start","root",55),signed_tag("west","west",1)]
     let full = nearest_tag(graph,"tip",tags,false,false)?
     let main = nearest_tag(graph,"tip",tags,false,true)?
     assert full.name == "west" && full.distance == 3
@@ -40,7 +40,7 @@ test "the date of a sibling tag cannot outweigh the size of its history" {
         node("root",1,[]), node("x",100,["root"]), node("y",2,["root"]),
         node("more",3,["y"]), node("join",1,["x","more"]), node("other",55,[]),
     ])?
-    let tags = [signed_tag("recent","x",99),signed_tag("prior","more",3),signed_tag("off","other",200)]
+    let tags: Vec<TagTarget> = [signed_tag("recent","x",99),signed_tag("prior","more",3),signed_tag("off","other",200)]
     let full = nearest_tag(graph,"join",tags,false,false)?
     assert full.name == "prior" && full.distance == 2
     assert nearest_tag(graph,"join",tags,false,true)?.name == "recent"
@@ -49,7 +49,7 @@ test "the date of a sibling tag cannot outweigh the size of its history" {
 
 test "annotated tags take priority over lightweight aliases on the same target" {
     let graph = topology(diamond())?
-    let labels = [signed_tag("v1","west",2),signed_tag("v2","west",4)]
+    let labels: Vec<TagTarget> = [signed_tag("v1","west",2),signed_tag("v2","west",4)]
     labels.push(TagTarget { name: "alias", kind: "commit", id: "west" })
     labels.push(TagTarget { name: "light", kind: "commit", id: "tip" })
     assert nearest_tag(graph,"tip",labels,false,false)?.name == "v2"
@@ -60,18 +60,18 @@ test "annotated tags take priority over lightweight aliases on the same target" 
 
 test "unrelated and non-commit tags are ineligible" {
     let graph = topology(diamond())?
-    let labels = [TagTarget { name: "name", id: "tip", kind: "tree" },signed_tag("other","absent",75)]
+    let labels: Vec<TagTarget> = [TagTarget { name: "name", id: "tip", kind: "tree" },signed_tag("other","absent",75)]
     assert nearest_tag(graph,"tip",labels,true,false)?.name == ""
 }
 
 test "a long sequence of reachable releases has just one candidate" {
-    let items = [node("root",1,[])]
+    let items: Vec<Commit> = [node("root",1,[])]
     let tags: Vec<TagTarget> = []
     for i in 0..400 {
-        items.push(node("r$i",i,[items[i].id]))
+        items.push(node("r$i",i,[items[i].id.clone()]))
         tags.push(signed_tag("v$i","r$i",i))
     }
-    let graph = topology(items)?
+    let graph = topology(items.clone())?
     let border = tag_frontier(graph,"r399",eligible_tags(tags,false))?
     assert border.candidates.len() == 1 && border.total == 401
     assert nearest_tag(graph,"r350",tags,false,false)?.name == "v350"
@@ -138,7 +138,7 @@ test "containment chooses the shortest parent route and breaks ties by parent or
 
 test "all matching aliases appear but a disconnected target yields no rows" {
     let graph = topology(diamond())?
-    let names = [
+    let names: Vec<NamedTip> = [
         NamedTip { name: "refs/heads/main", id: "tip" },
         NamedTip { name: "refs/tags/v1", id: "west" },
         NamedTip { name: "refs/tags/v2", id: "tip" },
@@ -160,10 +160,10 @@ test "a nested tag keeps its direct target for exact descriptions only" {
     let tag = signed_tag("outer","west",9)
     tag.note.target = "inner"
     for first in [false,true] {
-        let exact = nearest_tag(graph,"west",[tag],false,first)?
+        let exact = nearest_tag(graph,"west",[tag.clone()],false,first)?
         assert exact.id == "west" && exact.distance == 0
         assert description_object(exact,"west") == "inner"
-        let nearby = nearest_tag(graph,"tip",[tag],false,first)?
+        let nearby = nearest_tag(graph,"tip",[tag.clone()],false,first)?
         assert nearby.distance > 0 && description_object(nearby,"tip") == "tip"
     }
 }

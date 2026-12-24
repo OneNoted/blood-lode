@@ -1,5 +1,6 @@
 namespace lode
 
+@derive(std.Json)
 struct FileView {
     path: str,
     mode: str,
@@ -8,6 +9,7 @@ struct FileView {
     traceable: bool = true,
 }
 
+@derive(std.Json)
 struct DiffView {
     path: str,
     prior: str,
@@ -26,6 +28,7 @@ struct DiffView {
     pairs: Vec<LinePair> = [],
 }
 
+@derive(std.Json)
 struct ComparisonView {
     files: Vec<DiffView> = [],
     added: u64 = 0,
@@ -37,20 +40,20 @@ fn detailed_diff(item: Change, bodies: Vec<Preview>, a: u64, b: u64, mut budget:
     let path = changed_path(item)
     let view = DiffView {
         path: display_file(path), prior: display_file(item.before.path),
-        mode: item.after.mode, prior_mode: item.before.mode,
-        code: item.code, lang: file_language(path), from: a, to: b,
+        mode: item.after.mode.clone(), prior_mode: item.before.mode.clone(),
+        code: item.code.clone(), lang: file_language(path), from: a, to: b,
         traceable: traceable(path) && traceable(item.before.path),
     }
     if a == b { return view }
     for i in [a,b] {
-        if i != 0 && bodies[i].status != "text" { view.status = bodies[i].status; return view }
+        if i != 0 && bodies[i].status != "text" { view.status = bodies[i].status.clone(); return view }
     }
     if a != 0 && b != 0 && bodies[a].text == bodies[b].text { view.status = "masked"; return view }
     let diff = compare_text(bodies[a].text,bodies[b].text)
     view.status = "text"
     view.added = diff.added
     view.removed = diff.removed
-    view.spans = diff.edits
+    view.spans = diff.edits.clone()
     view.hunks = hunks(diff.edits,diff.before.len(),3)
     view.pairs = pair_lines(diff,mut budget)
     view
@@ -60,7 +63,7 @@ fn include_file(mut summary: ComparisonView, file: DiffView) {
     summary.added += file.added
     summary.removed += file.removed
     if file.status != "text" && file.status != "same" { summary.unavailable += 1 }
-    summary.files.push(file)
+    summary.files.push(file.clone())
 }
 
 fn comparison_view(repo: Repository, items: Vec<Change>, mut pool: SourcePool) -> ComparisonView needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
@@ -78,7 +81,7 @@ fn file_views(repo: Repository, entries: Vec<Entry>, mut pool: SourcePool) -> Ve
     let views: Vec<FileView> = []
     for entry in entries {
         let source = source_index(repo,entry,mut pool)?
-        views.push(FileView { path: display_file(entry.path), mode: entry.mode, source: source, lang: file_language(entry.path), traceable: traceable(entry.path) })
+        views.push(FileView { path: display_file(entry.path), mode: entry.mode.clone(), source: source, lang: file_language(entry.path), traceable: traceable(entry.path) })
     }
     views
 }

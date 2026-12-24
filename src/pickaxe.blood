@@ -9,7 +9,7 @@ struct SearchCache {
 fn remember_count(mut cache: SearchCache, id: str, text: str, query: Literal) -> u64 fails { Invalid } {
     if cache.counts.len() >= 250000 { fail Invalid { why: "over 250000 distinct source versions" } }
     let count = occurrences(text,query)
-    cache.counts.insert(id,count)
+    cache.counts.insert(id.clone(),count)
     count
 }
 

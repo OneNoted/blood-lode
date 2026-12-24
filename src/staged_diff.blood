@@ -10,11 +10,12 @@ fn staging_options(args: Vec<str>) -> StagingOptions fails { Invalid } {
     let options = StagingOptions {}
     let flags: Vec<str> = []
     for arg in args {
+        let arg = arg.clone()
         if arg == "" { continue }
         if arg == "--patch" || arg == "--stats" {
             if options.output != "" { fail Invalid { why: "choose one staged output format" } }
             options.output = arg
-        } else if arg != "-" && arg.starts_with("-") { flags.push(arg) }
+        } else if arg != "-" && arg.starts_with("-") { flags.push(arg.clone()) }
         else if options.revision == "" { options.revision = arg }
         else { fail Invalid { why: "choose at most one base revision" } }
     }
@@ -31,14 +32,14 @@ fn staged_deltas(base: Vec<Entry>, index: IndexFile) -> Vec<Change> {
     for row in index.entries {
         if row.stage != 0 {
             let placeholder = absent()
-            placeholder.path = row.item.path
-            unresolved.insert(row.item.path,placeholder)
-        } else if !row.intent { resolved.push(row.item) }
+            placeholder.path = row.item.path.clone()
+            unresolved.insert(row.item.path.clone(),placeholder)
+        } else if !row.intent { resolved.push(row.item.clone()) }
     }
     let clean: Vec<Entry> = []
     for item in base {
-        if unresolved.contains(item.path) { unresolved.insert(item.path,item) }
-        else { clean.push(item) }
+        if unresolved.contains(item.path) { unresolved.insert(item.path.clone(),item.clone()) }
+        else { clean.push(item.clone()) }
     }
     let ordinary = by_path(clean,resolved)
     if unresolved.len() == 0 { return ordinary }
@@ -48,13 +49,13 @@ fn staged_deltas(base: Vec<Entry>, index: IndexFile) -> Vec<Change> {
     let i = 0u64
     for path in paths {
         while i < ordinary.len() && changed_path(ordinary[i]) < path {
-            result.push(ordinary[i])
+            result.push(ordinary[i].clone())
             i += 1
         }
         let prior = unresolved.get(path) ?? continue
         result.push(Change { code: "U", before: prior, after: absent() })
     }
-    while i < ordinary.len() { result.push(ordinary[i]); i += 1 }
+    while i < ordinary.len() { result.push(ordinary[i].clone()); i += 1 }
     result
 }
 
