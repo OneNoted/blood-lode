@@ -54,8 +54,8 @@ pub fn opened(files: [u8]) -> repo.Repository needs { std.sys.Fs } fails { repo.
         else if reference(path, data) is .Some(target) { names.insert(path[GIT.len()..].clone(), target) }
         else { store("$ROOT/$path", data) catch { error => fail repo.Fault.Io(error) } }
     }
+    std.sys.Fs.make_dir_all(if has_head { "$ROOT/.git/objects" } else { ROOT }) catch { error => fail repo.Fault.Io(error) }
     if has_head {
-        std.sys.Fs.make_dir_all("$ROOT/.git/objects") catch { error => fail repo.Fault.Io(error) }
         store("$ROOT/$PACKED_REFS", std.bytes.of_str(with_names(packed, names))) catch { error => fail repo.Fault.Io(error) }
     }
     let r = repo.open(ROOT)?

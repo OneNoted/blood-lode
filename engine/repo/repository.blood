@@ -41,6 +41,7 @@ pub fn open(path: str) -> Repository needs { std.sys.Fs } fails { Fault } {
 
 priv fn located(path: str) -> git.Repo needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
     let folder = std.path.resolve(path)?
+    let _ = std.sys.Fs.stat(folder)?
     while !std.sys.Fs.exists(std.path.join(folder, ".git"))? {
         if bare(folder)? is .Some(place) { return place }
         folder = std.path.parent(folder) ?? fail git.Error.NotARepo

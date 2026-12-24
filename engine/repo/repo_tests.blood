@@ -121,6 +121,7 @@ test "folders, worktrees and bare repositories are found" {
         assert head("/work/project/copy.git")? == other && head("/work/project/copy.git/refs/heads")? == other
         assert head("/work/project/copy")? == commit
         assert said(try open("/work")) == "/work is not in a Git repository"
+        assert said(try open("/work/project/typo")).starts_with("/work/project/typo: ")
         std.sys.Fs.make_dir_all("/work/project/.git/reftable")?
         assert said(try open("/work/project")).ends_with("reftable is not supported")
     }
