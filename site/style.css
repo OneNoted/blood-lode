@@ -29,7 +29,7 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none }
 :focus-visible { outline: 3px solid var(--violet); outline-offset: 2px }
 
 #stage {
-  position: relative; display: grid; height: max(620px, 100svh); overflow: hidden;
+  position: relative; display: grid; height: max(660px, 100svh); overflow: hidden;
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(420px, 40vw, 620px);
 }
 header { grid-area: 1 / 1 / 2 / 3; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 14px 28px }
