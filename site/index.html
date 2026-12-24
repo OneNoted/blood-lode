@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git history viewer for browser and terminal: Lode</title>
+<meta name="description" content="Watch a file grow commit by commit, find the commit behind any line, and save a whole Git repository as one HTML page to read offline.">
+<link rel="canonical" href="https://onenoted.github.io/blood-lode/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-{{reader}}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f0effa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16131f" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lode">
+<meta property="og:title" content="Lode: watch a file grow, commit by commit">
+<meta property="og:description" content="A Git history viewer for the browser and the terminal. Open your own repository, it stays on your computer.">
+<meta property="og:url" content="https://onenoted.github.io/blood-lode/">
+<meta property="og:image" content="https://onenoted.github.io/blood-lode/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Coloured layers of a file growing from left to right and spreading into its lines of code">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="preload" href="schibsted.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="hearth.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="ground.js">
+<link rel="modulepreload" href="text.js">
+<link rel="modulepreload" href="folder.js">
+<link rel="modulepreload" href="strata.js">
+<script type="module" src="app.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-lode/#program",
+      "name": "Lode",
+      "url": "https://onenoted.github.io/blood-lode/",
+      "image": "https://onenoted.github.io/blood-lode/card.png",
+      "description": "Reads the history of Git repositories without Git: releases, commits, changes, renames and the commit behind each line, in the browser, in a terminal or as one HTML page.",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, any browser with WebAssembly",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Lode source code",
+      "codeRepository": "https://github.com/OneNoted/blood-lode",
+      "programmingLanguage": "Blood",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-lode/#program" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<main>
+<div id="stage">
+  <header>
+    <a class="brand" href="./"><svg width="27" height="30" viewBox="0 0 29 32" aria-hidden="true"><path fill="currentColor" d="M1 7 14 0v7L8 10.3v11.4L14 25v7L1 25z"/><path fill="#9475ff" d="m11 12 16-9v7l-16 9zm0 10 16-9v7l-10 5.6z"/></svg>Lode</a>
+    <nav aria-label="Project">
+      <a href="#terminal">Command line</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/OneNoted/blood-lode/tree/main/docs">Guides</a>
+      <a href="https://github.com/OneNoted/blood-lode">Source</a>
+    </nav>
+  </header>
+  <div class="intro">
+    <h1>Watch a file grow, commit by commit</h1>
+    <p id="about">Each layer is the lines one commit wrote. Drag the ground to go back in time, or click a line to find the commit behind it.</p>
+    <p class="entry"><button id="open" type="button">Open your repository</button><span id="news" role="status">Any folder with a Git history. Nothing is uploaded.</span></p>
+  </div>
+  <canvas id="ground" role="img" aria-label="The versions of the file from left to right. Each coloured layer is the lines one commit wrote."></canvas>
+  <noscript><img src="layers.webp" width="1536" height="1317" alt="The 18 versions of a source file as coloured layers, one colour for each commit, growing from left to right and spreading into the lines of the newest version"></noscript>
+  <section class="page" aria-label="The file at the chosen version">
+    <div class="commit">
+      <h2 id="subject">The command line of a WebAssembly debugger</h2>
+      <p><span id="facts">18 versions, December 2026</span> <span id="volume">src/main.blood</span></p>
+    </div>
+    <div id="text" tabindex="0" role="listbox" aria-label="Lines. Press Enter on a line to go to the commit that wrote it."><noscript>With JavaScript you can go through the versions of this file here, and open a repository of your own. The program for the terminal needs neither.</noscript></div>
+  </section>
+  <div class="travel">
+    <button id="play" type="button">Play</button>
+    <button id="back" type="button" aria-label="Previous version"></button>
+    <div class="scale"><input id="time" type="range" min="0" value="0" step="1" aria-label="Version"><div id="releases" aria-hidden="true"></div></div>
+    <button id="forward" type="button" aria-label="Next version"></button>
+  </div>
+  <div class="where">
+    <button id="choose" type="button" aria-haspopup="dialog"><span id="path">src/main.blood</span></button>
+    <a id="whole" href="reader/">Read all of <span id="project">Hearth</span></a>
+    <a id="save" hidden>Save as a page</a>
+  </div>
+  <p id="tip" hidden></p>
+</div>
+
+<section id="terminal">
+  <h2>The same answers in a terminal</h2>
+  <p class="lead">Lode is one program without dependencies. Git does not have to be installed. These are two small example repositories, <a href="https://github.com/OneNoted/blood-lode/tree/main/examples">a rain gauge and a rain journal</a>.</p>
+  <div class="ask">
+    <h3>Which commit wrote this line?</h3>
+    <p>The gauge was renamed twice. Its older lines still carry the name of the file they were written in.</p>
+    <pre tabindex="0"><code><b>lode blame src/gauge.blood -L 3,9</b>
+f23f03ff  3  3  station.blood    fn wet(tenths: u64) -&gt; bool {
+1c211563  4  4  src/gauge.blood      tenths &gt;= 5
+f23f03ff  5  5  station.blood    }
+f23f03ff  6  6  station.blood    
+f23f03ff  7  7  station.blood    fn depth(tenths: u64) -&gt; u64 {
+a79dd25f  8  8  src/gauge.blood      (tenths+5)/10
+f23f03ff  9  9  station.blood    }</code></pre>
+  </div>
+  <div class="ask">
+    <h3>Which release has this change?</h3>
+    <p>A branch, a tag or any commit will do. Here a side branch came in with merge 56194f69 and was first released in v0.4.0.</p>
+    <pre tabindex="0"><code><b>lode trace daily-chart</b>
+commit   bfd0890b
+entry    56194f69
+release  70a2a4ea  v0.4.0
+path     70a2a4ea34fcbda98ac492227ba3b6eb88736ed0~1^2</code></pre>
+  </div>
+  <div class="ask">
+    <h3>Where did this text go?</h3>
+    <p>Search what commits added and removed, not only what is there today.</p>
+    <pre tabindex="0"><code><b>lode pickaxe 'value*24' --lines</b>
+f320d637  -5  src/chart.blood      let cells = (value*24+high/2)/high
+0b034f7c  -5  src/chart.blood      let cells = value*24/high
+0b034f7c  +5  src/chart.blood      let cells = (value*24+high/2)/high
+56194f69  +5  src/chart.blood      let cells = value*24/high
+bfd0890b  +5  src/chart.blood      let cells = value*24/high</code></pre>
+  </div>
+  <div class="ask">
+    <h3>What changed between two versions?</h3>
+    <p>As a patch, as words, as counts, or as declarations if the source is Blood.</p>
+    <pre tabindex="0"><code><b>lode diff v0.7.0 v0.8.0 src/chart.blood -f words</b>
+M src/chart.blood
+3:3  fn bar(value: u64, high: u64{+, width: u64+}) -&gt; str {
+4:4      if high == 0 {+|| value == 0 || width == 0 +}{ return "" }
+5:5      let cells = (value*[-24-]{+width+}+high/2)/high
++:6      if cells == 0 { return "·" }
+14:15          let marks = bar(days[i],high{+,24+})</code></pre>
+  </div>
+  <p class="more">There are 26 commands. <a href="https://github.com/OneNoted/blood-lode/blob/main/docs/questions.md">The guide sorts them by question</a>. In a pipe they print tabs, full names and seconds, so scripts can read them.</p>
+  <svg class="fold" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true">
+    <path style="fill: var(--layer-1)" d="M0 18C240 18 330 92 620 92S1010 26 1440 26V150H0Z"/>
+    <path style="fill: var(--layer-4)" d="M0 30C240 30 340 112 620 112S1000 62 1440 62V150H0Z"/>
+    <path style="fill: var(--layer-3)" d="M0 58C240 58 340 122 620 122S1000 74 1440 74V150H0Z"/>
+    <path style="fill: var(--seam)" d="M0 70C240 70 340 132 620 132S1000 108 1440 108V150H0Z"/>
+  </svg>
+</section>
+
+<section id="page">
+  <div>
+    <h2>A whole repository in one file</h2>
+    <p>Run <code>lode explore</code> in a project and you get one HTML page with its releases, commits and changes, the source of each release, and the commit behind each line. It opens from a disk or a mail, without a server and without a connection.</p>
+    <p>The search in it also finds lines that were deleted long ago. That is the point, and a reason to look through the page before you share it. <code>--redact</code> hides lines with mail addresses and home folders.</p>
+    <p><code>lode review main topic</code> makes the same page for two branches.</p>
+    <p><a class="button" href="reader/">Open the page of Hearth</a></p>
+  </div>
+  <a class="picture" href="reader/" tabindex="-1"><picture><source srcset="reader-dark.webp" media="(prefers-color-scheme: dark)"><img src="reader.webp" width="1440" height="900" loading="lazy" alt="The page Lode wrote for Hearth: its ten releases on the left, the changed files in the middle, and one of them with its old and new lines side by side"></picture></a>
+  <svg class="fold" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true">
+    <path style="fill: var(--layer-5)" d="M0 96C320 96 420 40 760 40S1160 88 1440 88V150H0Z"/>
+    <path style="fill: var(--layer-6)" d="M0 104C320 104 430 58 760 58S1150 112 1440 112V150H0Z"/>
+    <path style="fill: var(--sky)" d="M0 124C320 124 430 88 760 88S1150 122 1440 122V150H0Z"/>
+  </svg>
+</section>
+
+<section id="install">
+  <div>
+    <h2>Install</h2>
+    <p>Download a program for Linux or macOS from the <a href="https://github.com/OneNoted/blood-lode/releases/latest">latest release</a> and unpack it. It is a single file.</p>
+    <p>Or build it with <a href="https://blood-lang.org">Blood</a>, which needs Clang 16 or newer:</p>
+    <pre tabindex="0"><code>curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-lode
+cd blood-lode
+blood pkg update
+mkdir -p build
+blood build -o build/lode
+export PATH="$PWD/build:$PATH"</code></pre>
+    <p>Then go to a project of yours:</p>
+    <pre tabindex="0"><code>lode graph
+lode blame README.md
+lode explore</code></pre>
+    <p>For a page of your own there is <a href="https://github.com/OneNoted/blood-lode/blob/main/docs/embedding.md">a WebAssembly file and 50 lines of JavaScript</a>.</p>
+  </div>
+  <div>
+    <h2>How it works</h2>
+    <p>Git keeps files, folders, commits and tags as objects. Each is named by the hash of its content, and most are stored as differences to others. Lode reads that storage itself. It hashes every object again and compares the result with the name before it believes it, so a damaged repository gives an error and not a wrong answer. It never starts Git, runs a hook or writes to the repository.</p>
+    <p>A test puts the same questions to Git and compares the answers. At the last count these were 4,172, about examples, random histories and six real projects. All agreed, apart from the lines in <code>blame</code> below. <a href="https://github.com/OneNoted/blood-lode/blob/main/docs/git.md">The guide lists every known difference</a>.</p>
+    <p>The program, the pages and this site share one engine, written in <a href="https://blood-lang.org">Blood</a>, a young systems language. In Blood a function that reads files has to say so in its signature. Whoever calls it decides what the files are: the program hands it your disk, this page a folder in memory.</p>
+    <h2>Where it stops</h2>
+    <ul>
+      <li>It follows the first parent of a merge, as <code>git log --first-parent</code> does. In a file’s history, what a branch brought in belongs to the merge.</li>
+      <li>About 2 % of lines get another commit than from <code>git blame</code>, because the two match repeated lines differently.</li>
+      <li>You see commits, not people. Names and mail addresses of authors are left out of the pages.</li>
+      <li>A page holds the newest 12 releases and 2,000 commits unless you ask for more, and those can take 30 MB in a large project.</li>
+      <li>Reftables, split and sparse indexes and file names that are not UTF-8 are refused.</li>
+      <li>Blood is pre-alpha, and Lode is as young.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer>
+  <p><a href="https://github.com/OneNoted/blood-lode">Lode on GitHub</a></p>
+  <p>The file above belongs to <a href="https://onenoted.github.io/blood-hearth/">Hearth</a>, which steps through WebAssembly forwards and back. <a href="https://onenoted.github.io/blood-lantern/">Lantern</a> searches a folder as it is today, and <a href="https://onenoted.github.io/blood-atoll/">Atoll</a> looks into disk images. They are part of <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">one collection of 24 programs</a>.</p>
+</footer>
+<input id="folder" type="file" webkitdirectory hidden aria-label="Folder of a Git repository">
+<dialog id="files" aria-label="Files">
+  <input id="filter" type="search" placeholder="Part of a file name" aria-label="Part of a file name" autocomplete="off" spellcheck="false">
+  <div id="found"></div>
+  <p id="many" role="status"></p>
+</dialog>
+</body>
+</html>

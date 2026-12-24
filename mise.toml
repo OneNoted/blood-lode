@@ -15,6 +15,10 @@ run = ["mkdir -p build", "blood build -o build/lode"]
 description = "Build the WebAssembly library into build/lode.wasm"
 run = ["mkdir -p build", "blood build wasm --target wasm32-unknown-unknown --emit cdylib --opt z -o build/lode.wasm"]
 
+[tasks.site]
+description = "Build the web page into build/site"
+run = "site/build.sh"
+
 [tasks.embed]
 description = "Copy the page into the program after a change in ui/"
 run = "ui/embed.sh"
