@@ -27,11 +27,11 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
         },
         .Changelog { start, window, extent, out } => save(report.explore(mut r, start.rev, request(r, extent, window.releases)?)?, .Markdown, out.output)?,
 
-        .Log { start, rows } => print(log(mut r, start.rev, rows.max_count)?)?,
+        .Log { start, rows } => show(log(mut r, start.rev, rows.max_count)?, [.Id, .Time, .Word])?,
         .Walk { span, rows } => print(walk(span.window(mut r)?, rows.max_count))?,
-        .Graph { span, rows } => print(graph(mut r, span, rows.max_count)?)?,
-        .Releases { start } => print(releases(history.timeline(mut r, start.rev)?))?,
-        .Trace { commit, tip, json } => print(trace(mut r, commit, tip, json)?)?,
+        .Graph { span, rows } => show(graph(mut r, span, rows.max_count)?, [.Word, .Word, .Word, .Word])?,
+        .Releases { start } => show(releases(history.timeline(mut r, start.rev)?), [.Id, .Id, .Time, .Word, .Word])?,
+        .Trace { commit, tip, json } => show(trace(mut r, commit, tip, json)?, [.Word, .Id, .Word])?,
         .Contains { commit, tags, branches, first_parent } => {
             let prefix = if tags { "refs/tags/" } else if branches { "refs/heads/" } else { "refs/" }
             print(contains(mut r, commit, prefix, first_parent)?)?
@@ -52,10 +52,10 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
             let path = inside(versions.path)?
             if !path.is_empty() { tree.check(mut r, [old, new], path)? }
             let changes = tree.compare(mut r, old, new, "")?
-            print(changed(mut r, changes, path, style.format, style.renames.renames, style.zero.ending())?)?
+            show(changed(mut r, changes, path, style.format, style.renames.renames, style.zero.ending())?, columns_of(style.format))?
         },
-        .Follow { path, start, renames } => print(follow(history.follow(mut r, start.rev, path, renames.renames)?))?,
-        .Blame { path, start, renames, lines } => print(blame(mut r, path, start.rev, renames.renames, lines)?)?,
+        .Follow { path, start, renames } => show(follow(history.follow(mut r, start.rev, path, renames.renames)?), [.Id, .Time, .Word, .Word, .Word])?,
+        .Blame { path, start, renames, lines } => show(blame(mut r, path, start.rev, renames.renames, lines)?, [.Id, .Word, .Word, .Word, .Word])?,
         .Grep { text, start, count, files } => {
             let root = r.root(r.resolve(start.rev)?)?
             let listing: search.Listing = if count { .Counts } else if files { .Files } else { .Lines }
@@ -67,9 +67,9 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
             let looked = search.Pickaxe { term: text.term()?, look: if lines { .Lines } else { .Counts }, path: inside(text.path)?, commits_only: commits }
             let window = span.window(mut r)?
             let chosen = if first_parent { trunk(window.graph) } else { window.rows(std.u64.MAX) }
-            print(search.pickaxe(mut r, window.graph, chosen, looked)?)?
+            show(search.pickaxe(mut r, window.graph, chosen, looked)?, if commits { [] } else { [.Id, .Word, .Word, .Word] })?
         },
-        .Symbols { start, path } => print(symbols(mut r, start.rev, inside(path)?)?)?,
+        .Symbols { start, path } => show(symbols(mut r, start.rev, inside(path)?)?, [.Word, .Word, .Word, .Word, .Word, .Word])?,
 
         .Tree { start, recursive, zero } => print(files(mut r, start.rev, recursive, zero.ending())?)?,
         .Cat { object } => print(r.object(r.resolve(object.object)?)?.data)?,
@@ -79,10 +79,10 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
         },
         .Rev { object } => print(std.bytes.of_str("${r.resolve(object.object)?}\n"))?,
         .Refs => print(std.bytes.of_str(std.text.join(["${name.id} ${name.full}\n" for name in r.names()?.all], "")))?,
-        .Tags { annotated } => print(tags(history.tags(mut r)?, annotated))?,
+        .Tags { annotated } => show(tags(history.tags(mut r)?, annotated), [.Word, .Id, .Word, .Word, .Time, .Word])?,
 
         .Index { style, zero } => print(index(r.staged()?, style, zero.ending()))?,
-        .Staged { rev, style } => print(staged(mut r, rev, style)?)?,
+        .Staged { rev, style } => show(staged(mut r, rev, style)?, columns_of(style.format))?,
     }
     0
 }

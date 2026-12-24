@@ -39,6 +39,19 @@ test "commits are listed, walked, drawn and counted" {
     }
 }
 
+test "a terminal gets aligned rows with short names and dates" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let ids = station()?
+        std.sys.Stdio.Capture.set_tty(true)
+        let (base, merge) = (ids.base.short_hex(8), ids.merge.short_hex(8))
+        assert shown("log -n 1")? == "$merge  2024-01-06  Merge notes\n" && shown("blame README")? == "$base  1  1  README  Rain gauge\n"
+        assert shown("graph -n 1")? == "◆    ${ids.merge.short_hex(12)}  main  Merge notes\n┆─┆\n"
+        assert shown("trace side")? == "commit   ${ids.side.short_hex(8)}\nentry    $merge\npending  $merge\npath     ${ids.merge}^2\n"
+        assert shown("rev main")? == "${ids.merge}\n" && shown("pickaxe clear --commits")? == "${ids.merge}\n${ids.side}\n"
+        assert shown("diff v1 side")?.contains("+++ b/daily notes\t\n") && shown("diff v1 main -f stats")? == "1  0  A  daily notes\n1  0  A  src/rain.blood\n"
+    }
+}
+
 test "commits are named by tags and releases" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let ids = station()?

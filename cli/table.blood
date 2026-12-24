@@ -1,0 +1,56 @@
+namespace lode
+
+@derive(Copy)
+pub enum Column { Word, Id, Time }
+
+pub fn show(rows: Vec<u8>, columns: Vec<Column>) needs { std.sys.Stdio } fails { repo.Fault } {
+    let is_table = std.sys.Stdio.is_tty(1) && !columns.is_empty()
+    print(if is_table { std.bytes.of_str(aligned(std.text.from_utf8_lossy(rows), columns)) } else { rows })?
+}
+
+pub fn aligned(text: str, columns: Vec<Column>) -> str {
+    let rows = [cells(line, columns) for line in text.lines()]
+    let widths = std.text.column_widths([row[..row.len() - 1].to_vec() for row in rows])
+    let out = ""
+    for row in rows {
+        for i in 0..row.len() {
+            if i + 1 == row.len() { out.push(row[i]) } else {
+                out.push_pad_end(row[i], widths[i], std.text.Char(' '))
+                out.push("  ")
+            }
+        }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn cells(line: str, columns: Vec<Column>) -> Vec<str> {
+    let row: Vec<str> = []
+    let rest = line.clone()
+    while row.len() + 1 < columns.len() {
+        let parts = rest.split_once("\t") ?? break
+        row.push(readable(parts.before, columns[row.len()]))
+        rest = parts.after.clone()
+    }
+    row.push(if row.is_empty() { rest } else { readable(rest, columns[row.len()]) })
+    row
+}
+
+priv fn readable(cell: str, column: Column) -> str {
+    match column {
+        .Word => cell.clone(),
+        .Id => if git.Oid.try_from_hex(cell) is .Some(id) { id.short_hex(8) } else { cell.clone() },
+        .Time => {
+            let seconds: Option<i64> = try std.num.parse_i64(cell)
+            if seconds is .Some(known) { report.day(known) } else { cell.clone() }
+        },
+    }
+}
+
+pub fn columns_of(format: patch.Format) -> Vec<Column> {
+    match format {
+        .Stats => [.Word, .Word, .Word, .Word],
+        .Symbols => [.Word, .Word, .Word, .Word, .Word, .Word, .Word],
+        .Patch | .Words | .Names | .Raw => [],
+    }
+}
