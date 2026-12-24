@@ -12,5 +12,5 @@ constant() {
   echo 'namespace report'
   constant PAGE page.html
   constant STYLE style.css
-  constant SCRIPT base.js history.js code.js app.js
+  constant SCRIPT base.js strata.js history.js code.js app.js
 } > "$out"

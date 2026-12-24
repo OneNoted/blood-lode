@@ -79,6 +79,8 @@ pub const STYLE: str = r###":root {
   --paper:#fff; --base:#f7f7fb; --rail:#f2f2f8; --rule:#dfdfe9; --ink:#242233; --muted:#66657a;
   --violet:#5d3ec5; --wash:#e6e1fb; --focus:#7651e4; --violetLine:#b7a3ff;
   --green:#017056; --mint:#e1f7ee; --red:#b63453; --rose:#ffeaef; --blue:#225aa7;
+  --layer0:#242233; --layer1:#5d3ec5; --layer2:#b7a3ff; --layer3:#248d76; --layer4:#9be0cb; --layer5:#df6078;
+  --layer6:#ffc9d3; --layer7:#9475ff; --layer8:#edb585; --layer9:#225aa7; --layer10:#9cc8ff;
   --graph:#81809d; --up:#248d76; --down:#df6078; --code:#22263a; --literal:#9c4a24;
   --mono:"iA Writer Mono","Adwaita Mono",Consolas,"Liberation Mono",monospace;
   --sans:"Adwaita Sans","Segoe UI",system-ui,sans-serif;
@@ -89,6 +91,7 @@ body.dark {
   --paper:#1b1925; --base:#201e2d; --rail:#252232; --rule:#39364b; --ink:#f2eefb; --muted:#b0aac6;
   --violet:#c4b1ff; --wash:#3d315f; --focus:#bea5ff; --violetLine:#8069b0;
   --green:#75dabd; --mint:#18372f; --red:#ff95ae; --rose:#422332; --blue:#9cc8ff;
+  --layer0:#57517a; --layer1:#7455e6;
   --graph:#a6a0be; --up:#62b7a5; --down:#e683a0; --code:#e9e9fa; --literal:#edb585
 }
 * { box-sizing:border-box }
@@ -306,6 +309,9 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
 .unknown { text-align:center; border-color:var(--rule) }
 .revision { display:flex; text-align:left; justify-content:start; width:100%; padding:11px 6px; gap:13px; white-space:normal; border-top:1px solid var(--rule); border-radius:0 }
 .revision .status { width:44px; height:26px }
+.strata { display:block; width:100%; height:240px; margin:0 0 20px }
+.strata path { cursor:pointer }
+.strata:hover path:not(:hover) { opacity:.35 }
 .versionLabel { display:grid; overflow-wrap:anywhere; gap:2px; font-size:14px }
 .versionLabel small { color:var(--muted); font-weight:450 }
 .versionLabel .original { font:12px var(--mono); color:var(--violet) }
@@ -574,6 +580,65 @@ function readState() {
     file.lang==="Blood" && file.path!=="package.blood" && !file.path.endsWith("_tests.blood") && file.hunks.length
   ) : -1
   state.f=index(f,files,Math.max(0,primary))
+}
+const NOTHING_YET = { size: 0, bands: [], lines: [] }
+
+function newestVersion({ releases, history }, path) {
+  return releases.map((release, r) => history.versions[r][release.files.findIndex(file => file.path === path)]).find(Boolean)
+}
+
+function strataOf({ releases, bodies, history }, node) {
+  const bodyOf = ({ release, commit, change }) => bodies[releases[release].commits[commit].changes.files[change].to]
+  const chain = []
+  for (let at = node; at && ["text", "empty"].includes(bodyOf(history.nodes[at]).status); at = history.nodes[at].previous) chain.unshift(at)
+  const place = new Map(chain.map((node, i) => [node, i]))
+  return chain.map(index => {
+    const { release, commit, change, stripes } = history.nodes[index]
+    const { id, subject, time, changes } = releases[release].commits[commit]
+    const file = changes.files[change]
+    const body = bodyOf(history.nodes[index])
+    const known = stripes.length ? stripes : [{ revision: 0, line: 0, count: body.lines }]
+    let size = 0
+    const bands = known.map(({ revision, line, count }) => {
+      size += count
+      return { born: place.get(revision) ?? -1, line, count, at: size - count }
+    })
+    return {
+      node: index, id, subject, time, bands, size,
+      tag: releases[release].tags[0] ?? "", path: file.path, prior: file.prior ?? file.path,
+      added: file.added, removed: file.removed, lines: body.text.replace(/\r?\n$/, "").split(/\r?\n/).slice(0, size),
+    }
+  })
+}
+
+function strataBetween(older, newer) {
+  const pieces = []
+  const sources = new Map()
+  for (const band of newer.bands) sources.set(band.born, [...sources.get(band.born) ?? [], band])
+  let a = 0, b = 0
+  const gap = (toA, toB) => {
+    for (const band of older.bands) {
+      const from = Math.max(band.at, a), to = Math.min(band.at + band.count, toA)
+      if (from < to) pieces.push({ born: band.born, a: [from, to], b: [b, b] })
+    }
+    for (const band of newer.bands) {
+      const from = Math.max(band.at, b), to = Math.min(band.at + band.count, toB)
+      if (from < to) pieces.push({ born: band.born, a: [toA, toA], b: [from, to] })
+    }
+  }
+  for (const old of older.bands) {
+    for (const now of sources.get(old.born) ?? []) {
+      const first = Math.max(old.line, now.line), stop = Math.min(old.line + old.count, now.line + now.count)
+      const atA = old.at + first - old.line, atB = now.at + first - now.line
+      if (first >= stop || atA < a || atB < b) continue
+      gap(atA, atB)
+      a = atA + stop - first
+      b = atB + stop - first
+      pieces.push({ born: old.born, a: [atA, a], b: [atB, b] })
+    }
+  }
+  gap(older.size, newer.size)
+  return pieces
 }
 function scopeIndices(release) {
   return release.focus?release.focus.members:release.commits.map((_,i)=>i)
@@ -1005,10 +1070,47 @@ function sourceTools(file) {
   }
   return group
 }
+function strataPicture(versions) {
+  const names="http://www.w3.org/2000/svg"
+  const picture=document.createElementNS(names,"svg")
+  const width=1000,height=240,step=width/versions.length
+  const scale=Math.min(12,height/Math.max(1,...versions.map(version=>version.size)))
+  const layers=new Map()
+  versions.forEach((version,i)=>{
+    const older=versions[i-1]??NOTHING_YET
+    const x=i*step,bend=x+Math.min(step,60),middle=(x+bend)/2
+    const before=line=>(height-(older.size-line)*scale).toFixed(1),after=line=>(height-(version.size-line)*scale).toFixed(1)
+    for (const {born,a,b} of strataBetween(older,version)) {
+      const curve="M"+[x,before(a[0])]+"C"+[middle,before(a[0]),middle,after(b[0]),bend,after(b[0])]+"H"+(x+step)+"V"+after(b[1])+"H"+bend+"C"+[middle,after(b[1]),middle,before(a[1]),x,before(a[1])]+"z"
+      layers.set(born,(layers.get(born)??"")+curve)
+    }
+  })
+  for (const [born,curve] of layers) {
+    const layer=document.createElementNS(names,"path")
+    const title=document.createElementNS(names,"title")
+    layer.setAttribute("d",curve)
+    layer.style.fill=born<0?"var(--graph)":"var(--layer"+born%11+")"
+    title.textContent=versions[born]?versions[born].subject+" · "+stamp(versions[born]):"Earlier than this export"
+    layer.append(title)
+    if (versions[born]) layer.onclick=versions[born].open
+    picture.append(layer)
+  }
+  picture.setAttribute("viewBox","0 0 "+width+" "+height)
+  picture.setAttribute("preserveAspectRatio","none")
+  picture.setAttribute("class","strata")
+  picture.setAttribute("role","img")
+  picture.setAttribute("aria-label","The versions of the file from left to right. Each coloured layer is the lines one commit wrote.")
+  return picture
+}
 function showVersions() {
   const pane=put("article","commitView")
   const heading=put("h2","","First-parent history")
   pane.append(heading)
+  const versions=strataOf(report,tipVersion()).map(version=>{
+    const {node}=locateVersion(version.node)
+    return {...version,open:()=>navigate(node.release,"Changes",node.commit,node.change)}
+  })
+  if (versions.some(version=>version.size)) pane.append(strataPicture(versions))
   let index=tipVersion()
   while (index) {
     const {node,commit,file,release}=locateVersion(index)

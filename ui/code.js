@@ -50,10 +50,47 @@ function sourceTools(file) {
   }
   return group
 }
+function strataPicture(versions) {
+  const names="http://www.w3.org/2000/svg"
+  const picture=document.createElementNS(names,"svg")
+  const width=1000,height=240,step=width/versions.length
+  const scale=Math.min(12,height/Math.max(1,...versions.map(version=>version.size)))
+  const layers=new Map()
+  versions.forEach((version,i)=>{
+    const older=versions[i-1]??NOTHING_YET
+    const x=i*step,bend=x+Math.min(step,60),middle=(x+bend)/2
+    const before=line=>(height-(older.size-line)*scale).toFixed(1),after=line=>(height-(version.size-line)*scale).toFixed(1)
+    for (const {born,a,b} of strataBetween(older,version)) {
+      const curve="M"+[x,before(a[0])]+"C"+[middle,before(a[0]),middle,after(b[0]),bend,after(b[0])]+"H"+(x+step)+"V"+after(b[1])+"H"+bend+"C"+[middle,after(b[1]),middle,before(a[1]),x,before(a[1])]+"z"
+      layers.set(born,(layers.get(born)??"")+curve)
+    }
+  })
+  for (const [born,curve] of layers) {
+    const layer=document.createElementNS(names,"path")
+    const title=document.createElementNS(names,"title")
+    layer.setAttribute("d",curve)
+    layer.style.fill=born<0?"var(--graph)":"var(--layer"+born%11+")"
+    title.textContent=versions[born]?versions[born].subject+" · "+stamp(versions[born]):"Earlier than this export"
+    layer.append(title)
+    if (versions[born]) layer.onclick=versions[born].open
+    picture.append(layer)
+  }
+  picture.setAttribute("viewBox","0 0 "+width+" "+height)
+  picture.setAttribute("preserveAspectRatio","none")
+  picture.setAttribute("class","strata")
+  picture.setAttribute("role","img")
+  picture.setAttribute("aria-label","The versions of the file from left to right. Each coloured layer is the lines one commit wrote.")
+  return picture
+}
 function showVersions() {
   const pane=put("article","commitView")
   const heading=put("h2","","First-parent history")
   pane.append(heading)
+  const versions=strataOf(report,tipVersion()).map(version=>{
+    const {node}=locateVersion(version.node)
+    return {...version,open:()=>navigate(node.release,"Changes",node.commit,node.change)}
+  })
+  if (versions.some(version=>version.size)) pane.append(strataPicture(versions))
   let index=tipVersion()
   while (index) {
     const {node,commit,file,release}=locateVersion(index)

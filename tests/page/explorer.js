@@ -53,6 +53,7 @@ async function checkPage() {
   check(all(".credit").length===13 && all(".credit")[3].title.includes("light rain"),"Origin labels")
   await click(all(".side")[2])
   check(all(".revision").length===6 && all(".revision")[3].textContent.includes("R085"),"Edited rename history")
+  check(all(".strata path").length===4 && all(".strata title")[0].textContent.includes("Classify rain"),"Layers of the file")
   await click(all(".side")[1])
   await click(all(".credit")[7])
   check(one(".target").textContent.includes("(tenths+5)/10") && one("#subject").textContent.includes("Round"),"Origin jump")

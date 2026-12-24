@@ -3,6 +3,8 @@
   --paper:#fff; --base:#f7f7fb; --rail:#f2f2f8; --rule:#dfdfe9; --ink:#242233; --muted:#66657a;
   --violet:#5d3ec5; --wash:#e6e1fb; --focus:#7651e4; --violetLine:#b7a3ff;
   --green:#017056; --mint:#e1f7ee; --red:#b63453; --rose:#ffeaef; --blue:#225aa7;
+  --layer0:#242233; --layer1:#5d3ec5; --layer2:#b7a3ff; --layer3:#248d76; --layer4:#9be0cb; --layer5:#df6078;
+  --layer6:#ffc9d3; --layer7:#9475ff; --layer8:#edb585; --layer9:#225aa7; --layer10:#9cc8ff;
   --graph:#81809d; --up:#248d76; --down:#df6078; --code:#22263a; --literal:#9c4a24;
   --mono:"iA Writer Mono","Adwaita Mono",Consolas,"Liberation Mono",monospace;
   --sans:"Adwaita Sans","Segoe UI",system-ui,sans-serif;
@@ -13,6 +15,7 @@ body.dark {
   --paper:#1b1925; --base:#201e2d; --rail:#252232; --rule:#39364b; --ink:#f2eefb; --muted:#b0aac6;
   --violet:#c4b1ff; --wash:#3d315f; --focus:#bea5ff; --violetLine:#8069b0;
   --green:#75dabd; --mint:#18372f; --red:#ff95ae; --rose:#422332; --blue:#9cc8ff;
+  --layer0:#57517a; --layer1:#7455e6;
   --graph:#a6a0be; --up:#62b7a5; --down:#e683a0; --code:#e9e9fa; --literal:#edb585
 }
 * { box-sizing:border-box }
@@ -230,6 +233,9 @@ dialog::backdrop { background:#0f0b224c; backdrop-filter:blur(3px) }
 .unknown { text-align:center; border-color:var(--rule) }
 .revision { display:flex; text-align:left; justify-content:start; width:100%; padding:11px 6px; gap:13px; white-space:normal; border-top:1px solid var(--rule); border-radius:0 }
 .revision .status { width:44px; height:26px }
+.strata { display:block; width:100%; height:240px; margin:0 0 20px }
+.strata path { cursor:pointer }
+.strata:hover path:not(:hover) { opacity:.35 }
 .versionLabel { display:grid; overflow-wrap:anywhere; gap:2px; font-size:14px }
 .versionLabel small { color:var(--muted); font-weight:450 }
 .versionLabel .original { font:12px var(--mono); color:var(--violet) }
