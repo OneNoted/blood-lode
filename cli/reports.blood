@@ -29,6 +29,8 @@ pub fn save(found: report.Report, form: Form, output: Option<str>) needs { std.s
 }
 
 priv fn write(target: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let ordinary = !std.sys.Fs.exists(target)? || std.sys.Fs.stat(target)?.kind is .File
-    if ordinary { std.sys.Fs.write_atomic(target, text)? } else { std.sys.Fs.write(target, std.bytes.of_str(text))? }
+    if !std.sys.Fs.exists(target)? || std.sys.Fs.stat(target)?.kind is .File { return std.sys.Fs.write_atomic(target, text)? }
+    let device = std.sys.Fs.open(target, .Truncate)?
+    defer std.sys.Fs.close_quiet(move device)
+    std.sys.Fs.write_all(device, text)?
 }
