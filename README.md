@@ -1,75 +1,104 @@
 # Lode
 
-An offline Git history reader written in Blood. Explore releases, follow changes and inspect the objects behind a project.
+[![CI](https://github.com/OneNoted/blood-lode/actions/workflows/ci.yml/badge.svg)](https://github.com/OneNoted/blood-lode/actions/workflows/ci.yml)
 
-## Build
+Lode is a Git history viewer for the browser and the terminal. It shows how a file grew, which commit wrote each line, and saves a whole repository as one HTML page to read offline. It does not need Git.
 
-Lode needs [Blood](https://github.com/anomalyco/blood) and nothing else.
+[**Try it on your own repository**](https://onenoted.github.io/blood-lode/) · [Guides](docs) · [Downloads](https://github.com/OneNoted/blood-lode/releases/latest)
+
+[![The 18 versions of a source file as coloured layers, one colour for each commit. They grow from left to right and spread into the lines of the newest version](docs/lode.webp)](https://onenoted.github.io/blood-lode/)
+
+## What you can do with it
+
+- **Watch a file grow.** [Open the page](https://onenoted.github.io/blood-lode/), choose the folder of a project and drag through its history. The repository is not uploaded.
+- **Take a history with you.** `lode explore` writes [one HTML page](https://onenoted.github.io/blood-lode/reader/) with releases, commits, changes and the source of each release. See [The history as one page](docs/pages.md).
+- **Find the commit behind a line,** through renames: `lode blame src/gauge.blood -L 3,5`
+- **Find a text that is gone:** `lode pickaxe 'value*24' --lines` lists every commit that added or removed it.
+- **Ask when a change was released:** `lode trace daily-chart` names the merge and the first tag that has a branch.
+- **Compare branches:** `lode review main topic` makes a page for two of them.
+
+## Install
+
+**In the browser:** open <https://onenoted.github.io/blood-lode/>.
+
+**As a program:** download it from the [latest release](https://github.com/OneNoted/blood-lode/releases/latest) for Linux (`lode-linux-x86_64.tar.gz`, `lode-linux-arm64.tar.gz`) or macOS (`lode-macos-arm64.tar.gz`), and unpack it. It is a single file.
+
+**From source:** install [Blood](https://blood-lang.org), which needs Clang 16 or newer.
 
 ```sh
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-lode
+cd blood-lode
 blood pkg update
 mkdir -p build
 blood build -o build/lode
+export PATH="$PWD/build:$PATH"
 ```
 
-## Explore offline
+## A first session
 
-```sh
-build/lode -C examples/cloudbank.git explore
+Three small repositories come with Lode. This is the station:
+
+```
+$ lode -C examples/station.git graph
+◆    5746e48db08c  v2 main      Merge measurements
+├─╮
+│ ●  8a3f878bd358  field/notes  Add sample readings
+● │  36afcc3e4ae5  v1           Read two millimeters
+╰─┤
+  ●  5db01ecf0751  start        Start a station
 ```
 
-Open `cloudbank-history.html` in your browser. The example follows eight versions of a Blood rain journal. Read the release notes in the Notes tab, then follow a change from the explanation to its code.
+The rain gauge was renamed twice. Its older lines still carry the name of the file they were written in:
 
-| Question | Where to look |
-| --- | --- |
-| What changed in the chart? | Choose Split under Changes and follow a line number into either version. |
-| Where did the width change? | Press / and search for `~-value*24` to find removed formulas. |
-| Which release first included a side branch? | Open a commit's Details, or run `build/lode -C examples/cloudbank.git trace daily-chart`. |
-| How did a function signature evolve? | Open Symbols, or search for `@bar` in the selected tree. |
-
-Inside your own repository, `lode explore` writes the page for it. `lode review main topic` compares two branches the same way, and `lode changelog` writes the releases as Markdown. Each page holds source code, also lines that were removed long ago: look through it before you share it. `--redact` hides lines with mail addresses and paths in home folders.
-
-## Read a history
-
-```sh
-build/lode -C examples/station.git graph
-build/lode -C examples/station.git diff v1 v2
-build/lode -C examples/rainfall.git follow src/gauge.blood
-build/lode -C examples/rainfall.git blame src/gauge.blood -L 3,8
+```
+$ lode -C examples/rainfall.git blame src/gauge.blood -L 3,8
+f23f03ff  3  3  station.blood    fn wet(tenths: u64) -> bool {
+1c211563  4  4  src/gauge.blood      tenths >= 5
+f23f03ff  5  5  station.blood    }
+f23f03ff  6  6  station.blood
+f23f03ff  7  7  station.blood    fn depth(tenths: u64) -> u64 {
+a79dd25f  8  8  src/gauge.blood      (tenths+5)/10
 ```
 
-## Commands
+And this makes a page of the third, a rain journal:
 
-Lode reads the repository around the current folder, or the one named with `-C PATH`. `lode COMMAND --help` lists all options.
+```
+$ lode -C examples/cloudbank.git explore
+Wrote cloudbank-history.html: 8 of 8 releases, 26 of 26 commits, 168 KB
+```
 
-| Command | Result |
-| --- | --- |
-| `explore [REV] [-n N] [--path PATH] [--json] [-o FILE]` | The history as one HTML page, or its data as JSON |
-| `review LEFT RIGHT [--merge-base] [--json] [-o FILE]` | Two branches as one HTML page |
-| `changelog [REV] [-n N] [-o FILE]` | Releases, notes and versions as Markdown |
-| `log [REV] [-n N]` | First-parent commits: ID, time in Unix seconds, subject |
-| `walk [REV\|RANGE] [--all] [-n N]` | Every commit with its parents, children first |
-| `graph [REV\|RANGE] [--all] [-n N]` | The same commits as a drawing |
-| `releases [REV]` | Tagged commits on the first-parent line, their base, time, commit count and names |
-| `trace COMMIT [TIP] [--json]` | How a commit got into its first release |
-| `contains COMMIT [--tags\|--branches] [--first-parent]` | References that contain a commit |
-| `describe [REV] [--tags] [--long] [--always] [--exact-match] [--abbrev N]` | The nearest tag, the distance and a short ID |
-| `count LEFT RIGHT` | How many commits only one side has |
-| `bases LEFT RIGHT` | Best common ancestors |
-| `diff OLD NEW [PATH] [-f patch\|words\|stats\|names\|raw\|symbols]` | Changes between two versions |
-| `follow PATH [REV]` | Commits that changed a file, through renames |
-| `blame PATH [REV] [-L FIRST,LAST]` | The commit, the original line and the original path of each line |
-| `grep TEXT [REV] [-i] [-w] [-c\|-l] [--path PATH]` | Matching lines, counts or files |
-| `pickaxe TEXT [REV\|RANGE] [--all] [--lines] [--commits]` | Commits that add or remove a text |
-| `symbols [REV] [PATH]` | Declarations in Blood source files |
-| `tree [REV] [-r] [-z]` | Files and folders |
-| `cat OBJECT`, `info OBJECT`, `rev OBJECT` | Content, type and size, full ID |
-| `refs`, `tags [--annotated]` | References, and tags with their notes |
-| `index [--flags] [--unmerged] [-z]` | Files in the index |
-| `staged [REV] [-f FORMAT]` | Changes between a version and the index |
+In a project of your own, `lode explore` is enough. A terminal gets short names and dates, a pipe gets full ones between tabs. [Which command answers what](docs/questions.md) goes through all 26 commands.
 
-`REV` is a branch, a tag, an ID or its first digits, followed by steps such as `~2`, `^2` or `^{tree}`. `REV:PATH` names a file, `:PATH` the file in the index and `:2:PATH` one side of a merge conflict.
+## How it works
 
-## Scope
+| Folder | What is in it |
+|---|---|
+| [engine](engine) | The library: `repo` reads objects, `tree` compares folders, `lines` compares texts, `history` walks commits, `report` builds the page |
+| [cli](cli) | The program. Its commands are types, so `cli` writes the parser and the help |
+| [wasm](wasm), [web](web) | The same engine for the browser, and 50 lines of JavaScript that call it |
+| [ui](ui) | The page that `lode explore` writes |
+| [site](site) | The project page |
 
-Lode never runs Git, checks out a path, runs hooks or writes to a repository. It reads loose and packed objects through Blood's `git` package and compares every object with its name before it believes it. Split and sparse indexes, reftables and file names that are not UTF-8 are refused. `python3 tests/oracle/git.py PATH...` compares Lode with Git on repositories of your choice.
+If you came to read [Blood](https://blood-lang.org), start with [revision.blood](engine/repo/revision.blood), where a name such as `v2^2~1:src` becomes steps, then [follow.blood](engine/history/follow.blood). Steps, changes and sides are enums, and a wrong name fails with a `Fault` that carries what the message needs. A function that reads files says so in its signature, and its caller decides what the files are. The program gives it the disk, the tests and the browser a file system in memory, and the engine does not know the difference.
+
+Blood's own `git` package reads packs and references. Lode hashes each object again before it believes it, and does the rest: names, renames, blame, releases, search and pages.
+
+`mise run test` runs the tests, `mise run oracle` compares 2,207 answers with Git, and `mise run site` builds the page into `build/site`.
+
+## Limits
+
+- Lode only reads. It has no commands that change a repository.
+- `blame` differs from Git on about 2 of 100 lines, mostly repeated ones. [Compared with Git](docs/git.md) lists all differences.
+- Pages hold the newest 12 releases and 2,000 commits unless you ask for more, and at most 16 MB of source. Large projects make pages of 30 MB.
+- Reftables, split and sparse indexes and file names that are not UTF-8 are refused.
+- Declarations are found in Blood source only.
+- Blood is pre-alpha, and Lode is as young.
+
+## More
+
+- [Changelog](CHANGELOG.md)
+- [Lantern](https://github.com/OneNoted/blood-lantern) searches a folder as it is today, Lode what it used to be.
+- [Hearth](https://github.com/OneNoted/blood-hearth) steps through WebAssembly. Its command line is the file in the picture.
+- [All projects of this collection](https://github.com/OneNoted/blood-transfusions-boogaloo)
