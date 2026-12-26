@@ -56,12 +56,12 @@ pub fn releases(time: history.Timeline) -> Vec<u8> {
     out
 }
 
-pub fn trace(mut r: repo.Repository, commit: str, tip: str, json: bool) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
+pub fn trace(mut r: repo.Repository, commit: str, tip: str, json: bool) -> str needs { std.sys.Fs } fails { repo.Fault } {
     let id = r.commit(r.resolve(commit)?)?.id
     let found = history.timeline(mut r, tip)?.trace(id)?
-    if json { return std.bytes.of_str("${std.json.encode(found)}\n") }
+    if json { return "${std.json.encode(found)}\n" }
     let released = if found.tags.is_empty() { "pending\t${found.release}" } else { "release\t${found.release}\t${std.text.join(found.tags, "\t")}" }
-    std.bytes.of_str("commit\t${found.commit}\nentry\t${found.entry}\n$released\npath\t${found.path}\n")
+    "commit\t${found.commit}\nentry\t${found.entry}\n$released\npath\t${found.path}\n"
 }
 
 pub fn contains(mut r: repo.Repository, commit: str, prefix: str, first_parent: bool) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {

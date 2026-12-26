@@ -36,14 +36,14 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
             let prefix = if tags { "refs/tags/" } else if branches { "refs/heads/" } else { "refs/" }
             print(contains(mut r, commit, prefix, first_parent)?)?
         },
-        .Describe { start, style } => print(std.bytes.of_str("${describe(mut r, start.rev, style)?}\n"))?,
+        .Describe { start, style } => print("${describe(mut r, start.rev, style)?}\n")?,
         .Count { sides } => {
             let (_, split) = history.two_tips(mut r, sides.left, sides.right)?
-            print(std.bytes.of_str("${split.left}\t${split.right}\n"))?
+            print("${split.left}\t${split.right}\n")?
         },
         .Bases { sides } => {
             let (graph, split) = history.two_tips(mut r, sides.left, sides.right)?
-            print(std.bytes.of_str(std.text.join(["${graph.commits[at].id}\n" for at in split.bases], "")))?
+            print(std.text.join(["${graph.commits[at].id}\n" for at in split.bases], ""))?
         },
 
         .Diff { versions, style } => {
@@ -75,10 +75,10 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
         .Cat { object } => print(r.object(r.resolve(object.object)?)?.data)?,
         .Info { object } => {
             let found = r.object(r.resolve(object.object)?)?
-            print(std.bytes.of_str("${found.kind.name()} ${found.data.len()}\n"))?
+            print("${found.kind.name()} ${found.data.len()}\n")?
         },
-        .Rev { object } => print(std.bytes.of_str("${r.resolve(object.object)?}\n"))?,
-        .Refs => print(std.bytes.of_str(std.text.join(["${name.id} ${name.full}\n" for name in r.names()?.all], "")))?,
+        .Rev { object } => print("${r.resolve(object.object)?}\n")?,
+        .Refs => print(std.text.join(["${name.id} ${name.full}\n" for name in r.names()?.all], ""))?,
         .Tags { annotated } => show(tags(history.tags(mut r)?, annotated), [.Word, .Id, .Word, .Word, .Time, .Word])?,
 
         .Index { style, zero } => print(index(r.staged()?, style, zero.ending()))?,
@@ -87,7 +87,7 @@ pub fn run(line: Line) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { repo.Fa
     0
 }
 
-pub fn print(bytes: Vec<u8>) needs { std.sys.Stdio } fails { repo.Fault } {
+pub fn print(bytes: [u8]) needs { std.sys.Stdio } fails { repo.Fault } {
     std.sys.Stdio.write_out(bytes) catch { error => fail repo.Fault.Io(error) }
 }
 

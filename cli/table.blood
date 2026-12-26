@@ -3,9 +3,10 @@ namespace lode
 @derive(Copy)
 pub enum Column { Word, Id, Ids, Time, Paths }
 
-pub fn show(rows: Vec<u8>, columns: Vec<Column>) needs { std.sys.Stdio } fails { repo.Fault } {
+pub fn show(rows: [u8], columns: Vec<Column>) needs { std.sys.Stdio } fails { repo.Fault } {
     let is_table = std.sys.Stdio.is_tty(1) && !columns.is_empty()
-    print(if is_table { std.bytes.of_str(aligned(std.text.from_utf8_lossy(rows), columns)) } else { rows })?
+    if is_table { return print(aligned(std.text.from_utf8_lossy(rows), columns))? }
+    print(rows)?
 }
 
 pub fn aligned(text: str, columns: Vec<Column>) -> str {
