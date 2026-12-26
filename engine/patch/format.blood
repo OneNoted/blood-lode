@@ -56,7 +56,7 @@ pub enum Contents { Text { data: Vec<u8> }, Binary }
 
 pub fn contents(mut r: repo.Repository, entry: Option<view tree.Entry>) -> Contents needs { std.sys.Fs } fails { repo.Fault } {
     let .Some(file) = entry else { return .Text([]) }
-    if file.mode is .Module { return .Text(std.bytes.of_str("Subproject commit ${file.id}\n")) }
+    if file.mode is .Module { return .Text(std.text.into_bytes("Subproject commit ${file.id}\n").into_vec()) }
     let data = r.contents(file.id, .Blob)?
     if lines.is_binary(data) { .Binary } else { .Text(data) }
 }
@@ -126,6 +126,6 @@ priv fn push_header(mut out: Vec<u8>, change: tree.Change, format: git.ObjectFor
     out.push_str("index $old_id..$new_id$shared\n")
 }
 
-priv fn labelled(name: str) -> Vec<u8> {
-    std.bytes.of_str(if name.contains(" ") && !name.starts_with("\"") { "$name\t" } else { name.clone() })
+priv fn labelled(name: str) -> str {
+    if name.contains(" ") && !name.starts_with("\"") { "$name\t" } else { name.clone() }
 }
