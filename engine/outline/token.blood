@@ -16,13 +16,13 @@ pub struct Source { pub text: str, pub tokens: Vec<Token> }
 
 pub struct Unreadable { pub line: u64, pub why: str }
 
-priv struct Reader { text: Vec<u8>, at: u64, line: u64 }
+priv struct Reader { text: str, at: u64, line: u64 }
 
 priv const MAX_TOKENS: u64 = 1_000_000
 priv const MAX_NESTING: u64 = 32
 
 pub fn read(text: str) -> Source fails { Unreadable } {
-    let reader = Reader { text: std.bytes.of_str(text), at: 0, line: 1 }
+    let reader = Reader { text: text.clone(), at: 0, line: 1 }
     let tokens: Vec<Token> = []
     while reader.skip_blank() {
         if tokens.len() == MAX_TOKENS { fail Unreadable { line: reader.line, why: "the file has too many words" } }
@@ -31,7 +31,7 @@ pub fn read(text: str) -> Source fails { Unreadable } {
         let shape = reader.next()?
         tokens.push(Token { shape, from, to: reader.at, line, last: reader.line })
     }
-    Source { text: text.clone(), tokens }
+    Source { text: reader.text, tokens }
 }
 
 pub fn Source.len(source: Source) -> u64 { source.tokens.len() }
@@ -44,7 +44,7 @@ pub fn Source.word(source: Source, i: u64) -> view str from { source } {
 pub fn Source.last_line(source: Source, i: u64) -> u64 { if i < source.tokens.len() { source.tokens[i].last } else { 0 } }
 
 priv fn Reader.peek(reader: Reader, ahead: u64) -> u8 {
-    if reader.at + ahead < reader.text.len() { reader.text[reader.at + ahead] } else { 0 }
+    if reader.at + ahead < reader.text.len() { reader.text.byte(reader.at + ahead) } else { 0 }
 }
 
 priv fn Reader.step(mut reader: Reader) {

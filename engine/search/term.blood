@@ -1,6 +1,6 @@
 namespace search
 
-pub struct Term { priv bytes: Vec<u8>, priv matching: Matching }
+pub struct Term { priv text: str, priv matching: Matching }
 
 @derive(Copy)
 pub struct Matching { pub ignore_case: bool = false, pub whole_word: bool = false }
@@ -11,7 +11,7 @@ priv const MAX_TERM: u64 = 8192
 
 pub fn Term.new(text: str, matching: Matching) -> Term fails { repo.Fault } {
     if text.is_empty() || text.len() > MAX_TERM || text.contains("\n") || text.contains("\r") { fail repo.Fault.BadTerm }
-    Term { bytes: std.bytes.of_str(if matching.ignore_case { std.text.ascii_lower_str(text) } else { text.clone() }), matching }
+    Term { text: if matching.ignore_case { std.text.ascii_lower_str(text) } else { text.clone() }, matching }
 }
 
 pub fn Term.count(term: Term, data: [u8]) -> u64 {
@@ -23,9 +23,9 @@ pub fn Term.count(term: Term, data: [u8]) -> u64 {
 priv fn Term.count_in(term: Term, data: [u8]) -> u64 {
     let count: u64 = 0
     let at: u64 = 0
-    while at + term.bytes.len() <= data.len() {
-        let found = std.bytes.find(data, at, data.len(), term.bytes)
-        let end = found + term.bytes.len()
+    while at + term.text.len() <= data.len() {
+        let found = std.bytes.find(data, at, data.len(), term.text)
+        let end = found + term.text.len()
         if end > data.len() { break }
         let stands_alone = (found == 0 || !is_joined(data[found - 1])) && (end == data.len() || !is_joined(data[end]))
         if !term.matching.whole_word || stands_alone {
