@@ -118,10 +118,7 @@ pub fn Repository.shortened(r: Repository, id: git.Oid, digits: u64) -> str need
 }
 
 priv fn is_hex(word: str) -> bool {
-    if word.len() < 4 || word.len() > 64 { return false }
-    let bytes: [u8] = word
-    for byte in bytes { if std.enc.hex_nibble(byte) is .None { return false } }
-    true
+    word.len() >= 4 && word.len() <= 64 && std.slice.all<u8>(word) { byte => std.text.is_ascii_hexdigit(byte) }
 }
 
 priv fn is_special(word: str) -> bool {
