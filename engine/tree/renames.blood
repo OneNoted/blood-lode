@@ -64,7 +64,7 @@ priv fn exact_moves(changes: Vec<Change>) -> Vec<Match> {
             if used.contains(to) { continue }
             let .Added { after } = changes[to] else { continue }
             let .Some(sources) = gone.get_view(after.id) else { continue }
-            for from in sources.view_of() {
+            for from in sources {
                 if used.contains(from) || !can_become(changes[from], after, same_name) { continue }
                 used.insert(from)
                 used.insert(to)
