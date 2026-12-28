@@ -3,6 +3,9 @@ Package {
     version: "0.17.0"
     src: "cli"
     entry: "lode.main"
-    deps: [Dep { name: "lode", caps: [.Env, .Fs] }]
+    deps: [
+        Dep { name: "lode", caps: [.Env, .Fs] }
+        Dep { name: "git", source: .Blood, caps: [.Env, .Fs] }
+    ]
     test_deps: [Dep { name: "lode.kit", caps: [.Env, .Fs] }]
 }
