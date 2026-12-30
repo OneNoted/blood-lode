@@ -1,6 +1,6 @@
 Workspace {
     members: [".", "engine", "wasm", "tests/kit"]
     grants: [
-        Grant { via: ["git", "walk"], caps: [.Env, .Fs], allow_ffi: true }
+        Grant { source: .Blood, via: ["git", "walk"], caps: [.Env, .Fs], allow_ffi: true }
     ]
 }
