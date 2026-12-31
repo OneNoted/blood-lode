@@ -5,7 +5,7 @@ Package {
     entry: "lode.main"
     deps: [
         Dep { name: "lode", caps: [.Env, .Fs] }
-        Dep { name: "git", source: .Blood, caps: [.Env, .Fs] }
+        Dep { name: "git", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
     ]
     test_deps: [Dep { name: "lode.kit", caps: [.Env, .Fs] }]
 }
