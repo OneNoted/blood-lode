@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 pub fn index(staging: repo.Staging, style: IndexStyle, ending: patch.Ending) -> Vec<u8> {
     let out: Vec<u8> = []

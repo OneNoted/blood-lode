@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 pub fn log(mut r: repo.Repository, tip: str, most: u64) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
     let out: Vec<u8> = []

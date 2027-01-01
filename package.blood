@@ -2,7 +2,7 @@ Package {
     name: "lode.cli"
     version: "0.17.0"
     src: "cli"
-    entry: "lode.main"
+    entry: "lode.cli.main"
     deps: [
         Dep { name: "lode", caps: [.Env, .Fs] }
         Dep { name: "git", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }

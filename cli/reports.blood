@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 pub enum Form { Json, Markdown, Page { name: str } }
 

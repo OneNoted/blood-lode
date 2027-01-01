@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 @derive(cli.Command)
 @cli.Command(name: "lode", version: "lode 0.17.0", about: "Read the history of a Git repository, without Git")

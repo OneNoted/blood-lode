@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 @derive(Copy)
 pub enum Column { Word, Id, Ids, Time, Paths }

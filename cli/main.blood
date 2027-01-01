@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { start(std.os.args()) }
 

@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 pub fn files(mut r: repo.Repository, rev: str, recursive: bool, ending: patch.Ending) -> Vec<u8> needs { std.sys.Fs } fails { repo.Fault } {
     let root = r.root(r.resolve(rev)?)?

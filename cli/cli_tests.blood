@@ -1,4 +1,4 @@
-namespace lode
+namespace lode.cli
 
 priv struct Ids { base: git.Oid, side: git.Oid, merge: git.Oid }
 
